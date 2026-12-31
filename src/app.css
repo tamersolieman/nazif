@@ -1,0 +1,33 @@
+/* Tokens copied from the approved mockups. */
+:root {
+  --bg: #fbfcfc; --card: #ffffff; --line: #e8ecef; --line2: #c7d0d6;
+  --tx: #142f3f; --tx2: #465a68; --tx3: #5a6873; --ac: #2e739e; --on: #ffffff;
+  --am: #8f5d17; --amb: #d99a3e; --ok: #2b7450; --red: #a93a31;
+  --sky1: #bfe0f2; --sky2: #eaf4fb; --cloud: #ffffff; --h1: #a9cfb0; --h2: #7fb394; --h3: #55937a;
+  --sun: #f6d58e; --house: #fffaf0; --roof: #c4703f; --window: #2e739e; --cloth: #ffffff; --cloth2: #f2c979; --tree: #3f7a63;
+  --panel: rgba(255, 255, 255, .94); --sky-fg: #142f3f; --sky-sub: #3f5566; --sky-line: #d5e4ee; --sky-ac: #2e739e; --sky-on: #ffffff;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0f1315; --card: #161c20; --line: #283036; --line2: #3a444c;
+  --tx: #f7f8f9; --tx2: #c7d0d6; --tx3: #a3b0b9; --ac: #3b8fc4; --on: #14181b;
+  --am: #e5ac55; --ok: #6cc498; --red: #ec8a81;
+  --sky1: #14222f; --sky2: #1c3346; --cloud: #2a455c; --h1: #1f4550; --h2: #173640; --h3: #102830;
+  --sun: #f0e3c4; --house: #33424e; --roof: #8a5f2c; --window: #f3c26b; --cloth: #8fb3c9; --cloth2: #c9a36a; --tree: #0c2028;
+  --panel: rgba(22, 34, 45, .94); --sky-fg: #f7f8f9; --sky-sub: #c7d0d6; --sky-line: #3a5062; --sky-ac: #7fbfe0; --sky-on: #0f1c27;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--bg); color: var(--tx); font: 15px/1.5 Tajawal, system-ui, sans-serif; user-select: none; -webkit-user-select: none; cursor: default; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+h1 { margin: 0; font-weight: 900; line-height: 1.25; }
+h2 { margin: 24px 0 4px; font-size: 13px; color: var(--tx3); }
+p { margin: 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 28px; border-radius: 999px; border: 1px solid var(--sky-ac); background: var(--sky-ac); color: var(--sky-on); font-size: 17px; font-weight: 800; white-space: nowrap; }
+.btn.secondary { background: var(--panel); color: var(--sky-fg); border-color: var(--sky-line); }
+.paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,403 @@
+//! The only code in Nazif that removes files. Preview first, then remove the
+//! chosen items; everything is checked again at removal time and logged.
+
+use serde::{Deserialize, Serialize};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Component, Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Nothing inside these can be removed, nor the folders themselves.
+const SEALED: &[&str] = &[
+    "/System", "/usr", "/bin", "/sbin", "/Applications", "/private/etc", "/private/var/db", "/Library/Keychains",
+    "~/Documents", "~/Desktop", "~/Pictures", "~/Movies", "~/Music", "~/.ssh", "~/.gnupg",
+    "~/Library/Keychains", "~/Library/Preferences", "~/Library/Mobile Documents", "~/Library/CloudStorage",
+];
+
+/// These folders stay, but things inside them may be removed.
+const KEPT: &[&str] = &[
+    "/Library", "/Users", "/Volumes", "/private", "/private/var", "/private/var/folders", "~", "~/Library",
+    "~/Library/Application Support", "~/Library/Caches", "~/Library/Containers", "~/Library/Logs", "~/Downloads", "~/.Trash",
+];
+
+pub struct Guard {
+    home: PathBuf,
+}
+
+/// Lower-cased because the Mac file system usually ignores case.
+fn key(p: &Path) -> PathBuf {
+    PathBuf::from(p.to_string_lossy().to_lowercase())
+}
+
+impl Guard {
+    pub fn new(home: &Path) -> Self {
+        Self { home: home.canonicalize().unwrap_or_else(|_| home.to_path_buf()) }
+    }
+
+    fn expand(&self, p: &str) -> PathBuf {
+        match p.strip_prefix('~') {
+            Some(rest) => self.home.join(rest.trim_start_matches('/')),
+            None => PathBuf::from(p),
+        }
+    }
+
+    pub fn protected(&self) -> Vec<String> {
+        SEALED.iter().chain(KEPT).map(|s| s.to_string()).collect()
+    }
+
+    /// Returns the real path of `path` if it may be removed by a rule limited to `root`.
+    fn check(&self, root: &Path, path: &Path) -> Result<PathBuf, Blocked> {
+        if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
+            return Err(Blocked::BadPath);
+        }
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return Err(Blocked::Protected) };
+        // Resolve links in the parents only: a link that is itself selected is removed, never followed.
+        let real = parent.canonicalize().map_err(|_| Blocked::Missing)?.join(name);
+        fs::symlink_metadata(&real).map_err(|_| Blocked::Missing)?;
+        let root = root.canonicalize().map_err(|_| Blocked::OutsideRule)?;
+        let k = key(&real);
+        if k == key(&root) || !k.starts_with(key(&root)) {
+            return Err(Blocked::OutsideRule);
+        }
+        let sealed = SEALED.iter().any(|s| k.starts_with(key(&self.expand(s))));
+        // Also covers any folder that contains a protected one.
+        let holds_protected = SEALED.iter().chain(KEPT).any(|s| key(&self.expand(s)).starts_with(&k));
+        let other_user = k.starts_with("/users") && !k.starts_with(key(&self.home)) && !k.starts_with("/users/shared");
+        if sealed || holds_protected || other_user {
+            return Err(Blocked::Protected);
+        }
+        Ok(real)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Blocked {
+    BadPath,
+    Missing,
+    OutsideRule,
+    Protected,
+    HasMountedVolume,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Item {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub files: u64,
+    pub blocked: Option<Blocked>,
+    #[serde(skip)]
+    id: (u64, u64),
+}
+
+/// The result of a preview. Removal only accepts indexes into this list.
+#[derive(Debug, Serialize)]
+pub struct Plan {
+    root: PathBuf,
+    pub items: Vec<Item>,
+}
+
+#[derive(Default)]
+struct Contents {
+    bytes: u64,
+    files: Vec<PathBuf>,
+    other_volume: bool,
+}
+
+/// Measures without following links.
+fn walk(path: &Path, device: u64, out: &mut Contents) {
+    let Ok(meta) = fs::symlink_metadata(path) else { return };
+    if meta.dev() != device {
+        out.other_volume = true;
+        return;
+    }
+    if meta.is_dir() {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            walk(&entry.path(), device, out);
+        }
+    } else {
+        // Space on disk, not logical length.
+        out.bytes += meta.blocks() * 512;
+        out.files.push(path.to_path_buf());
+    }
+}
+
+fn contents(path: &Path, device: u64) -> Contents {
+    let mut c = Contents::default();
+    walk(path, device, &mut c);
+    c
+}
+
+pub fn preview(guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    let items = paths
+        .iter()
+        .map(|p| {
+            let refused = |b| Item { path: p.clone(), bytes: 0, files: 0, blocked: Some(b), id: (0, 0) };
+            let real = match guard.check(root, p) {
+                Ok(real) => real,
+                Err(b) => return refused(b),
+            };
+            let Ok(meta) = fs::symlink_metadata(&real) else { return refused(Blocked::Missing) };
+            let c = contents(&real, meta.dev());
+            Item {
+                path: real,
+                bytes: c.bytes,
+                files: c.files.len() as u64,
+                blocked: c.other_volume.then_some(Blocked::HasMountedVolume),
+                id: (meta.dev(), meta.ino()),
+            }
+        })
+        .collect();
+    Plan { root: root.to_path_buf(), items }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    Trash,
+    Permanent,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LogEntry {
+    pub time: u64,
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub mode: Mode,
+    /// "started", "removed" or "failed"
+    pub outcome: String,
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
+}
+
+fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
+    if let Some(dir) = log.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut line = serde_json::to_vec(entry)?;
+    line.push(b'\n');
+    OpenOptions::new().create(true).append(true).open(log)?.write_all(&line)
+}
+
+/// Newest first, one row per removal (the latest outcome wins).
+pub fn read_log(log: &Path, limit: usize) -> io::Result<Vec<LogEntry>> {
+    let text = match fs::read_to_string(log) {
+        Ok(t) => t,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut seen = std::collections::HashSet::new();
+    Ok(text
+        .lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<LogEntry>(l).ok())
+        .filter(|e| seen.insert((e.time, e.path.clone())))
+        .take(limit)
+        .map(|e| LogEntry { files: Vec::new(), ..e })
+        .collect())
+}
+
+pub fn move_to_trash(path: &Path) -> io::Result<()> {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    let text = path.to_str().ok_or_else(|| io::Error::other("path is not valid UTF-8"))?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(text));
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))
+}
+
+fn delete_forever(path: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(path)?.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Removed,
+    Refused(Blocked),
+    Changed,
+    Failed(String),
+}
+
+/// Removes only the chosen items. `trash` is `move_to_trash` outside tests.
+/// The caller must have the person's confirmation before passing `Mode::Permanent`.
+pub fn remove(
+    guard: &Guard,
+    plan: &Plan,
+    selected: &[usize],
+    mode: Mode,
+    log: &Path,
+    trash: &dyn Fn(&Path) -> io::Result<()>,
+) -> Vec<(usize, Outcome)> {
+    selected
+        .iter()
+        .filter_map(|&i| plan.items.get(i).map(|item| (i, item)))
+        .map(|(i, item)| (i, remove_one(guard, &plan.root, item, mode, log, trash)))
+        .collect()
+}
+
+fn remove_one(guard: &Guard, root: &Path, item: &Item, mode: Mode, log: &Path, trash: &dyn Fn(&Path) -> io::Result<()>) -> Outcome {
+    if let Some(b) = item.blocked {
+        return Outcome::Refused(b);
+    }
+    let real = match guard.check(root, &item.path) {
+        Ok(real) => real,
+        Err(b) => return Outcome::Refused(b),
+    };
+    match fs::symlink_metadata(&real) {
+        Ok(m) if (m.dev(), m.ino()) == item.id => {}
+        _ => return Outcome::Changed,
+    }
+    let now = contents(&real, item.id.0);
+    if now.other_volume {
+        return Outcome::Refused(Blocked::HasMountedVolume);
+    }
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), files: now.files };
+    // No log, no removal.
+    if let Err(e) = append(log, &entry) {
+        return Outcome::Failed(format!("cannot write the log: {e}"));
+    }
+    let result = match mode {
+        Mode::Trash => trash(&real),
+        Mode::Permanent => delete_forever(&real),
+    };
+    entry.outcome = if result.is_ok() { "removed" } else { "failed" }.into();
+    entry.files = Vec::new();
+    let _ = append(log, &entry);
+    match result {
+        Ok(()) => Outcome::Removed,
+        Err(e) => Outcome::Failed(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    /// A fake home folder; no test touches real files or the real Trash.
+    struct Fake {
+        home: PathBuf,
+    }
+
+    impl Fake {
+        fn new(name: &str) -> Self {
+            let home = std::env::temp_dir().join(format!("nazif-test-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&home);
+            fs::create_dir_all(&home).unwrap();
+            let fake = Self { home: home.canonicalize().unwrap() };
+            fake.file("Library/Caches/app/a.bin");
+            fake.file("Library/Caches/app/deep/b.bin");
+            fake.file("Documents/keep.txt");
+            fake
+        }
+        fn path(&self, p: &str) -> PathBuf {
+            self.home.join(p)
+        }
+        fn file(&self, p: &str) {
+            let p = self.path(p);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, vec![1u8; 4096]).unwrap();
+        }
+        fn guard(&self) -> Guard {
+            Guard::new(&self.home)
+        }
+        fn log(&self) -> PathBuf {
+            self.path("log/removed.jsonl")
+        }
+        fn blocked(&self, root: &str, p: &str) -> Option<Blocked> {
+            preview(&self.guard(), &self.path(root), &[self.path(p)]).items[0].blocked
+        }
+    }
+
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.home);
+        }
+    }
+
+    fn no_trash(_: &Path) -> io::Result<()> {
+        panic!("the Trash must not be used here")
+    }
+
+    #[test]
+    fn preview_measures_and_removes_nothing() {
+        let f = Fake::new("preview");
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app")]);
+        assert_eq!((plan.items[0].files, plan.items[0].blocked), (2, None));
+        assert!(plan.items[0].bytes >= 8192);
+        assert!(f.path("Library/Caches/app/a.bin").exists());
+    }
+
+    #[test]
+    fn removes_only_what_was_selected_and_logs_every_file() {
+        let f = Fake::new("remove");
+        f.file("Library/Caches/other/c.bin");
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app"), f.path("Library/Caches/other")]);
+        let done = remove(&f.guard(), &plan, &[0], Mode::Permanent, &f.log(), &no_trash);
+        assert_eq!(done, vec![(0, Outcome::Removed)]);
+        assert!(!f.path("Library/Caches/app").exists());
+        assert!(f.path("Library/Caches/other/c.bin").exists());
+        let log = fs::read_to_string(f.log()).unwrap();
+        assert!(log.contains("a.bin") && log.contains("b.bin") && !log.contains("c.bin"));
+        let rows = read_log(&f.log(), 10).unwrap();
+        assert_eq!((rows.len(), rows[0].outcome.as_str()), (1, "removed"));
+    }
+
+    #[test]
+    fn protected_and_outside_paths_are_refused() {
+        let f = Fake::new("protected");
+        assert_eq!(f.blocked("", "Documents/keep.txt"), Some(Blocked::Protected));
+        assert_eq!(f.blocked("", "documents"), if f.path("documents").exists() { Some(Blocked::Protected) } else { Some(Blocked::Missing) });
+        assert_eq!(f.blocked("", "Library"), Some(Blocked::Protected));
+        assert_eq!(f.blocked("", "Library/Caches"), Some(Blocked::Protected));
+        assert_eq!(f.blocked("Library/Caches", "Documents/keep.txt"), Some(Blocked::OutsideRule));
+        assert_eq!(f.blocked("Library/Caches", "Library/Caches"), Some(Blocked::OutsideRule));
+        assert_eq!(f.blocked("Library/Caches", "Library/Caches/app/../../../Documents"), Some(Blocked::BadPath));
+        let system = preview(&f.guard(), Path::new("/"), &["/System".into(), "/usr/bin".into(), f.home.clone()]);
+        assert!(system.items.iter().all(|i| i.blocked == Some(Blocked::Protected)));
+    }
+
+    #[test]
+    fn links_are_never_followed() {
+        let f = Fake::new("links");
+        symlink(f.path("Documents"), f.path("Library/Caches/sneaky")).unwrap();
+        assert_eq!(f.blocked("Library/Caches", "Library/Caches/sneaky/keep.txt"), Some(Blocked::OutsideRule));
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/sneaky")]);
+        assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Permanent, &f.log(), &no_trash), vec![(0, Outcome::Removed)]);
+        assert!(f.path("Documents/keep.txt").exists());
+    }
+
+    #[test]
+    fn a_replaced_item_is_left_alone() {
+        let f = Fake::new("changed");
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app/a.bin")]);
+        f.file("Library/Caches/app/new.bin");
+        fs::rename(f.path("Library/Caches/app/new.bin"), f.path("Library/Caches/app/a.bin")).unwrap();
+        assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Permanent, &f.log(), &no_trash), vec![(0, Outcome::Changed)]);
+        assert!(f.path("Library/Caches/app/a.bin").exists());
+    }
+
+    #[test]
+    fn nothing_is_removed_when_the_log_cannot_be_written() {
+        let f = Fake::new("nolog");
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app")]);
+        let bad_log = f.path("Documents/keep.txt/log");
+        assert!(matches!(remove(&f.guard(), &plan, &[0], Mode::Permanent, &bad_log, &no_trash)[0].1, Outcome::Failed(_)));
+        assert!(f.path("Library/Caches/app/a.bin").exists());
+    }
+
+    #[test]
+    fn trash_mode_goes_through_the_trash() {
+        let f = Fake::new("trash");
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app")]);
+        let fake_trash = |p: &Path| fs::rename(p, f.path("trashed"));
+        assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Trash, &f.log(), &fake_trash), vec![(0, Outcome::Removed)]);
+        assert!(f.path("trashed/a.bin").exists());
+    }
+}
