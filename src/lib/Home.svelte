@@ -1,7 +1,11 @@
 <script lang="ts">
+  import Card from './Card.svelte'
   import Confirm from './Confirm.svelte'
-  import SkyScreen from './SkyScreen.svelte'
-  import { cleanup, fill, size, total } from './scan.svelte'
+  import Hero from './Hero.svelte'
+  import Orb from './Orb.svelte'
+  import Scanner from './Scanner.svelte'
+  import { looksIn } from './looks'
+  import { cleanup, fill, junkAreas, size, total } from './scan.svelte'
   import { t } from './prefs.svelte'
   import { smart } from './smart.svelte'
 
@@ -13,46 +17,35 @@
   const gone = $derived(smart.startup?.background.filter((i) => i.leftover).length ?? 0)
   const review = $derived(smart.permissions?.filter((p) => p.review).length ?? null)
   const summary = $derived(smart.stage === 'done' && cleanup.stage === 'review')
-  const rows = ['cleanup', 'startup', 'privacy'] as const
 </script>
 
 {#if smart.stage === 'scanning'}
-  <SkyScreen title={t('smart.scanning')} lead={t('scan.lead')}>
-    {#snippet aside()}
-      {#each rows as row, n}
-        <div class="feature" role="status"><strong>{t(`smart.${row}`)}</strong><span>{t(n < smart.step ? 'scan.done' : n === smart.step ? 'scan.doing' : 'scan.waiting')}</span></div>
-      {/each}
-    {/snippet}
-  </SkyScreen>
+  <Scanner kind="home" title={t('smart.scanning')} steps={[t('smart.cleanup'), t('smart.startup'), t('smart.privacy')]} step={smart.step}
+    paths={[junkAreas.flatMap((a) => looksIn[a]), looksIn.startup, looksIn.privacy]} />
 {:else if summary}
-  <SkyScreen title={t('smart.title')} lead={fill('smart.lead', { size: size(total(safe)) })}>
-    {#snippet actions()}
-      <button class="btn" disabled={!safe.length} onclick={() => (asking = true)}>{t('smart.clear')}</button>
-      <button class="btn secondary" onclick={() => smart.scan()}>{t('smart.again')}</button>
-    {/snippet}
-    {#snippet aside()}
-      <div class="stat">
-        <div><strong>{t('smart.cleanup')}</strong><span>{fill('smart.cleanup.detail', { size: size(total(cleanup.items)) })}</span></div>
-        <b dir="ltr">{size(total(safe))}</b><button class="pill" onclick={oncleanup}>{t('smart.review')}</button>
-      </div>
-      <div class="stat">
-        <div><strong>{t('smart.startup')}</strong><span>{startupOn === null ? t('smart.failed') : fill('smart.startup.detail', { n: gone })}</span></div>
-        <b>{startupOn ?? '–'}</b><button class="pill" onclick={onstartup}>{t('smart.review')}</button>
-      </div>
-      <div class="stat">
-        <div><strong>{t('smart.privacy')}</strong><span>{t(review === null ? 'smart.failed' : 'smart.privacy.detail')}</span></div>
-        <b>{review ?? '–'}</b><button class="pill" onclick={onprivacy}>{t('smart.review')}</button>
-      </div>
-    {/snippet}
-  </SkyScreen>
+  <div class="head in">
+    <h1>{t('smart.found')}</h1>
+    <button class="pill" onclick={() => smart.scan()}>{t('smart.again')}</button>
+  </div>
+  <div class="bento">
+    <Card icon="cleanup" name={t('smart.cleanup')} bytes={total(safe)} sub={fill('smart.cleanup.detail', { size: size(total(cleanup.items)) })} i={1} span={4} review={oncleanup} label={t('smart.review')} />
+    <Card icon="performance" name={t('smart.startup')} value={startupOn ?? '–'} sub={startupOn === null ? t('smart.failed') : fill('smart.startup.detail', { n: gone })} i={2} span={4} review={onstartup} label={t('smart.review')} />
+    <Card icon="privacy" name={t('smart.privacy')} value={review ?? '–'} sub={t(review === null ? 'smart.failed' : 'smart.privacy.detail')} i={3} span={4} review={onprivacy} label={t('smart.review')} />
+  </div>
+  <Orb label={t('smart.clear')} disabled={!safe.length} onclick={() => (asking = true)} />
 {:else}
-  <SkyScreen title={t('home.title')} lead={t('home.lead')}>
+  <Hero kind="home" title={t('home.title')} lead={t('home.lead')}
+    features={[
+      { icon: 'cleanup', title: t('nav.cleanup'), text: t('cleanup.lead') },
+      { icon: 'privacy', title: t('nav.privacy'), text: t('privacy.lead') },
+      { icon: 'performance', title: t('nav.performance'), text: t('perf.lead') },
+    ]}
+    action={{ label: t('home.scan'), disabled: cleanup.stage === 'scanning' || cleanup.stage === 'working', onclick: () => smart.scan() }}>
     {#snippet actions()}
-      <button class="btn" disabled={cleanup.stage === 'scanning' || cleanup.stage === 'working'} onclick={() => smart.scan()}>{t('home.scan')}</button>
       <span class={['status', { ok: access }]} role="status"><i aria-hidden="true">{access ? '✓' : '!'}</i>{t(access ? 'home.access.on' : 'home.access.off')}</span>
-      {#if !access}<button class="btn secondary" onclick={onaccess}>{t('home.access.fix')}</button>{/if}
+      {#if !access}<button class="pill" onclick={onaccess}>{t('home.access.fix')}</button>{/if}
     {/snippet}
-  </SkyScreen>
+  </Hero>
 {/if}
 {#if asking}
   <Confirm title={fill('confirm.title', { total: size(total(safe)) })} lines={[fill('confirm.items', { n: safe.length }), fill('confirm.trash', { size: size(total(safe)) })]}
@@ -61,14 +54,9 @@
 {/if}
 
 <style>
+  .bento { bottom: 210px; }
   /* A plain line of text, so it does not pass for a button. */
-  .status { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; font-weight: 700; color: var(--sky-sub); }
-  .status i { flex: none; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; background: var(--amb); color: #142f3f; }
-  .status.ok i { background: var(--ok); color: var(--bg); }
-  .stat { display: flex; align-items: center; gap: 14px; min-height: 92px; border-bottom: 1px solid var(--sky-line); }
-  .stat:last-child { border-bottom: 0; }
-  .stat div { flex: 1; min-width: 0; }
-  .stat strong { display: block; font-size: 17px; }
-  .stat span { display: block; font-size: 13px; color: var(--sky-sub); }
-  .stat b { font-size: 26px; font-weight: 900; }
+  .status { display: inline-flex; align-items: center; gap: 10px; min-height: 38px; font-weight: 700; color: var(--tx2); }
+  .status i { flex: none; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; background: #f0b45a; color: #142f3f; }
+  .status.ok i { background: var(--ok); color: var(--c0); }
 </style>

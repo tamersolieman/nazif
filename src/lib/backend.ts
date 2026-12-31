@@ -13,7 +13,7 @@ const sample = async (area: string): Promise<Found[]> => (import.meta.env.DEV ? 
 export const hasFullDiskAccess = async () => (isTauri() ? invoke<boolean>('has_full_disk_access') : false)
 export const openFullDiskAccessSettings = async () => { if (isTauri()) await invoke('open_full_disk_access_settings') }
 export const protectedFolders = async () => (isTauri() ? invoke<string[]>('protected_folders') : [])
-export const removalLog = async () => (isTauri() ? invoke<LogEntry[]>('removal_log') : [])
+export const removalLog = async (): Promise<LogEntry[]> => (isTauri() ? invoke<LogEntry[]>('removal_log') : import.meta.env.DEV ? (await import('./sample')).history() : [])
 export const scanArea = async (area: string) => (isTauri() ? invoke<Found[]>('scan_area', { area }) : sample(area))
 export const removeItems = async (picks: Pick[], permanentConfirmed: boolean) =>
   isTauri()

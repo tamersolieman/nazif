@@ -14,6 +14,6 @@
 {/if}
 
 <style>
-  .all { flex: none; display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line2); }
+  .all { flex: none; display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 20px; border-bottom: 1px solid var(--edge); }
   button { padding: 0; border: 0; background: none; font-size: 14px; font-weight: 800; }
 </style>

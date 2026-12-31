@@ -19,7 +19,7 @@
 
 <style>
   .row { display: flex; align-items: center; gap: 10px; min-height: 64px; }
-  span { width: 72px; font-size: 14px; font-weight: 800; opacity: .75; }
-  button { min-height: 40px; min-width: 96px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 800; }
-  button[aria-pressed='true'] { background: var(--ac); border-color: var(--ac); color: var(--on); }
+  span { width: 72px; font-size: 14px; font-weight: 800; color: var(--tx2); }
+  button { min-height: 40px; min-width: 96px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); font-weight: 800; }
+  button[aria-pressed='true'] { background: var(--btn); border-color: var(--btn); color: var(--btnTx); }
 </style>

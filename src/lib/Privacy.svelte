@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import SkyScreen from './SkyScreen.svelte'
+  import Hero from './Hero.svelte'
+  import Icon from './Icon.svelte'
+  import Review from './Review.svelte'
+  import Scanner from './Scanner.svelte'
   import Traces from './Traces.svelte'
   import { appPermissions, openPane, type Permission } from './backend'
   import { t, type Key } from './prefs.svelte'
@@ -21,23 +24,22 @@
 </script>
 
 {#if !started}
-  <SkyScreen title={t('privacy.title')} lead={t('privacy.lead')}>
-    {#snippet actions()}<button class="btn" onclick={start}>{t('scan.start')}</button>{/snippet}
-    {#snippet aside()}
-      <div class="feature"><strong>{t('privacy.feature')}</strong><span>{t('privacy.feature.detail')}</span></div>
-      <div class="feature"><strong>{t('privacy.items')}</strong><span>{t('privacy.items.detail')}</span></div>
-    {/snippet}
-  </SkyScreen>
+  <Hero kind="privacy" title={t('privacy.title')} lead={t('privacy.lead')}
+    features={[
+      { icon: 'privacy', title: t('privacy.feature'), text: t('privacy.feature.detail') },
+      { icon: 'history', title: t('privacy.items'), text: t('privacy.items.detail') },
+    ]}
+    action={{ label: t('scan.start'), onclick: start }} />
 {:else}
-  <div class="sheet">
+  <Review>
+    {#snippet side()}
+      <button class="cat" aria-pressed={tab === 'permissions'} onclick={() => (tab = 'permissions')}><Icon kind="privacy" /><b>{t('privacy.feature')}</b></button>
+      <button class="cat" aria-pressed={tab === 'items'} onclick={() => (tab = 'items')}><Icon kind="history" /><b>{t('privacy.items')}</b></button>
+    {/snippet}
     <header>
       <div><h1>{t(tab === 'items' ? 'privacy.items' : 'perm.list.title')}</h1><p>{t(tab === 'items' ? 'traces.lead' : 'perm.list.lead')}</p></div>
       {#if tab === 'permissions'}<button class="pill" disabled={!list && !failed} onclick={load}>{t('scan.again')}</button>{/if}
     </header>
-    <nav class="tabs" aria-label={t('tabs.label')}>
-      <button aria-pressed={tab === 'permissions'} onclick={() => (tab = 'permissions')}>{t('privacy.feature')}</button>
-      <button aria-pressed={tab === 'items'} onclick={() => (tab = 'items')}>{t('privacy.items')}</button>
-    </nav>
     {#if tab === 'items'}
       <Traces />
     {:else}
@@ -45,7 +47,7 @@
       {#if failed}
         <p class="note" role="alert">{t('perm.failed')}</p>
       {:else if !list}
-        <p class="note" role="status">{t('scan.doing')}</p>
+        <div class="busy"><Scanner small kind="privacy" title={t('scan.doing')} /></div>
       {:else}
         {#each list as app}
           <div class="item">
@@ -63,10 +65,11 @@
       {#each hidden as service}<button class="pill" onclick={() => openPane(service)}>{name(service)}</button>{/each}
     </footer>
     {/if}
-  </div>
+  </Review>
 {/if}
 
 <style>
-  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 0 22px; border-top: 1px solid var(--line); }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--edge); }
+  .busy { position: relative; height: 260px; }
   footer span { width: 100%; font-size: 13px; color: var(--tx3); }
 </style>

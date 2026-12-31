@@ -3,6 +3,10 @@
   import Confirm from './Confirm.svelte'
   import Done from './Done.svelte'
   import Footer from './Footer.svelte'
+  import Icon from './Icon.svelte'
+  import Review from './Review.svelte'
+  import Scanner from './Scanner.svelte'
+  import { areaIcon } from './looks'
   import SelectAll from './SelectAll.svelte'
   import Thumb from './Thumb.svelte'
   import { downloads, dupes, fill, large, selectDuplicates, similar, size, total, type Item } from './scan.svelte'
@@ -45,15 +49,20 @@
   const lead = { downloads: 'downloads.lead', large: 'large.lead', dupes: 'dupes.lead', similar: 'similar.lead' } as const
 </script>
 
-<div class="sheet">
+<Review>
+  {#snippet side()}
+    {#each tabs as id}
+      <button class="cat" aria-pressed={tab === id} onclick={() => (tab = id)}>
+        <Icon kind={areaIcon[id]} /><b>{t(`tab.${id}` as Key)}</b>
+        {#if sessions[id].stage === 'review'}<bdi dir="ltr">{size(total(sessions[id].items))}</bdi>{/if}
+      </button>
+    {/each}
+  {/snippet}
   <header>
     <div><h1>{t(heading[tab])}</h1><p>{session.failed ? t('scan.failed') : t(lead[tab])}</p></div>
     {#if session.stage === 'done'}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
     <button class="pill" disabled={busy} onclick={() => session.scan()}>{t('scan.again')}</button>
   </header>
-  <nav class="tabs" aria-label={t('tabs.label')}>
-    {#each tabs as id}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(`tab.${id}` as Key)}</button>{/each}
-  </nav>
   {#if tab === 'large'}
     <div class="filters">
       <button aria-pressed={over} onclick={() => (over = !over)}>{t('large.over')}</button>
@@ -66,12 +75,13 @@
   {#if session.stage === 'review'}
     <SelectAll count={tickable} picked={rows.filter((i) => i.selected).length} onchange={selectAll} />
   {/if}
+  {#if busy}
+    <div class="scroll busy"><Scanner small kind={areaIcon[tab]} title={t(session.stage === 'scanning' ? 'scan.doing' : 'working')} cleaning={session.stage === 'working'} /></div>
+  {:else if session.stage === 'done'}
+    <Done {session} />
+  {:else}
   <div class="scroll">
-    {#if busy}
-      <p class="note" role="status">{t(session.stage === 'scanning' ? 'scan.doing' : 'working')}</p>
-    {:else if session.stage === 'done'}
-      <Done {session} />
-    {:else if tab === 'similar'}
+    {#if tab === 'similar'}
       {#each groups as group (group[0].group)}
         <div class="group"><strong>{fill('similar.group', { n: group.length })}</strong></div>
         <div class="photos">
@@ -118,23 +128,25 @@
       {/each}
     {/if}
   </div>
+  {/if}
   <Footer summary={fill('review.selected', { total: size(total(chosen)) })} note={tab === 'dupes' ? fill('dupes.note', { n: chosen.length }) : t(tab === 'similar' ? 'similar.note' : 'files.note')}
     action={t('confirm.move')} disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />
-</div>
+</Review>
 {#if asking}
   <Confirm title={fill('confirm.title', { total: size(total(chosen)) })} lines={[fill('confirm.items', { n: chosen.length }), fill('confirm.trash', { size: size(total(chosen)) })]}
     danger={false} action={t('confirm.move')} oncancel={() => (asking = false)} onconfirm={() => { asking = false; session.remove() }} />
 {/if}
 
 <style>
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 4px; }
-  .filters button { min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-size: 14px; font-weight: 700; }
-  .filters button[aria-pressed='true'] { border-color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
-  .group { display: flex; align-items: center; gap: 12px; padding: 18px 0 6px; border-bottom: 1px solid var(--line2); }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 10px; }
+  .busy { position: relative; }
+  .filters button { min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); font-size: 14px; font-weight: 700; }
+  .filters button[aria-pressed='true'] { background: var(--btn); border-color: var(--btn); color: var(--btnTx); }
+  .group { display: flex; align-items: center; gap: 12px; padding: 16px 20px 6px; border-bottom: 1px solid var(--edge); }
   .group strong { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .group span { font-size: 13px; color: var(--tx2); }
-  .photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 12px 0; }
-  figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; padding: 12px 20px; }
+  figure { margin: 0; border: 1px solid var(--edge); border-radius: 14px; background: var(--glass); overflow: hidden; }
   figcaption { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 12px; }
   figcaption span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   figcaption b { font-weight: 500; color: var(--tx2); }

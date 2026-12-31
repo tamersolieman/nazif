@@ -13,6 +13,8 @@ export const prefs = $state({
   look: (localStorage.getItem('look') ?? 'system') as Look,
   onboarded: localStorage.getItem('onboarded') === '1',
   menubar: localStorage.getItem('menubar') === '1',
+  /** What the look works out to right now. */
+  theme: 'light' as 'light' | 'dark',
 })
 
 export const t = (key: Key) => messages[prefs.lang][key]
@@ -21,7 +23,9 @@ export function apply() {
   const root = document.documentElement
   root.lang = prefs.lang
   root.dir = prefs.lang === 'ar' ? 'rtl' : 'ltr'
-  root.dataset.theme = prefs.look === 'system' ? (systemDark.matches ? 'dark' : 'light') : prefs.look
+  const theme = prefs.look === 'system' ? (systemDark.matches ? 'dark' : 'light') : prefs.look
+  prefs.theme = theme
+  root.dataset.theme = theme
   localStorage.setItem('lang', prefs.lang)
   localStorage.setItem('look', prefs.look)
   localStorage.setItem('onboarded', prefs.onboarded ? '1' : '0')

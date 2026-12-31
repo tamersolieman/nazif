@@ -2,12 +2,16 @@
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
   import SelectAll from './SelectAll.svelte'
-  import SkyScreen from './SkyScreen.svelte'
+  import Hero from './Hero.svelte'
+  import Icon from './Icon.svelte'
+  import Scanner from './Scanner.svelte'
   import { reveal } from './backend'
   import { fill, isolate, size } from './scan.svelte'
   import { t } from './prefs.svelte'
   import { space } from './lens.svelte'
-  import { treemap } from './treemap'
+  import { pack } from './pack'
+  import { looksIn } from './looks'
+  import type { Kind } from './art'
 
   let { onlog }: { onlog: () => void } = $props()
   let asking = $state(false)
@@ -20,58 +24,42 @@
   const tickable = $derived(items.filter((i) => i.note !== 'protected'))
   const chosenBytes = $derived(chosen.reduce((n, i) => n + i.bytes, 0))
 
-  const blocks = $derived.by(() => {
-    const big = items.slice(0, 8).filter((i) => view && i.bytes > view.total / 200)
+  let width = $state(0)
+  let height = $state(0)
+  const hues: Kind[] = ['tools', 'privacy', 'apps', 'files', 'cleanup', 'performance', 'space', 'history', 'home']
+  const bubbles = $derived.by(() => {
+    const big = items.slice(0, 9).filter((i) => view && i.bytes > view.total / 200)
     const rest = (view?.total ?? 0) - big.reduce((n, i) => n + i.bytes, 0)
     const list = big.map((item) => ({ item: item as (typeof items)[number] | null, bytes: item.bytes }))
     if (view && rest > view.total / 100) list.push({ item: null, bytes: rest })
-    list.sort((a, b) => b.bytes - a.bytes)
-    const boxes = treemap(list.map((l) => l.bytes))
-    return list.map((l, i) => ({ ...l, box: boxes[i] }))
+    // Room is left around the edge for the gentle bobbing.
+    const circles = pack(list.map((l) => l.bytes), width - 24, height - 24)
+    return list.map((l, i) => ({ ...l, ...circles[i] }))
   })
+  let hover = $state<number | null>(null)
   const open = (id: number, rule: string) => { if (rule === 'folder') space.go('open', id) }
 </script>
 
 {#if !view}
-  <SkyScreen title={t('space.title')} lead={space.failed ? t('scan.failed') : t('space.lead')}>
-    {#snippet actions()}<button class="btn" disabled={space.busy} onclick={() => space.go('scan')}>{t(space.busy ? 'scan.doing' : 'scan.start')}</button>{/snippet}
-    {#snippet aside()}
-      <div class="feature"><strong>{t('space.map')}</strong><span>{t('space.map.detail')}</span></div>
-      <div class="feature"><strong>{t('space.readonly')}</strong><span>{t('space.readonly.detail')}</span></div>
-    {/snippet}
-  </SkyScreen>
+  {#if space.busy}
+    <Scanner kind="space" title={t('scan.doing')} steps={[t('space.map')]} paths={[looksIn.home]} />
+  {:else}
+    <Hero kind="space" title={t('space.title')} lead={space.failed ? t('scan.failed') : t('space.lead')}
+      features={[{ icon: 'space', title: t('space.map'), text: t('space.map.detail') }, { icon: 'privacy', title: t('space.readonly'), text: t('space.readonly.detail') }]}
+      action={{ label: t('scan.start'), onclick: () => space.go('scan') }} />
+  {/if}
 {:else}
-  <div class="sheet">
-    <header>
-      <div><h1>{t('space.title')}</h1><p>{fill('space.used', { used: size(view.disk[1]), total: size(view.disk[0]) })}</p></div>
-      {#if space.moved}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
-      <button class="pill" disabled={space.busy} onclick={() => space.go('scan')}>{t('scan.again')}</button>
-    </header>
-    <nav class="crumbs" dir="ltr">
-      {#each view.crumbs as crumb, n}
-        {#if n}<span>/</span>{/if}
-        <button disabled={n === view.crumbs.length - 1 || space.busy} onclick={() => space.go('up', n)}><bdi>{crumb}</bdi></button>
-      {/each}
-      <b>{size(view.total)}</b>
-    </nav>
-    {#if space.moved}
-      <p class="moved" role="status">{fill('done.moved', { size: size(space.moved.bytes) })}{#if space.moved.skipped} · {t('done.skipped')}: {space.moved.skipped}{/if}</p>
-    {/if}
-    {#if space.failed}<p class="moved" role="alert">{t('scan.failed')}</p>{/if}
-    <div class="columns" aria-busy={space.busy}>
-      <div class="map">
-        {#each blocks as { item, bytes, box }, n (item?.id ?? -1)}
-          <button class="c{n % 4}" style="inset-inline-start: {box.x}%; top: {box.y}%; width: {box.w}%; height: {box.h}%"
-            disabled={item?.rule !== 'folder' || space.busy} onclick={() => item && open(item.id, item.rule)}>
-            <strong><bdi>{item?.name ?? t('space.other')}</bdi></strong><span dir="ltr">{size(bytes)}</span>
-          </button>
-        {/each}
-      </div>
-      <div class="side">
-        <SelectAll count={tickable.length} picked={chosen.length} onchange={(on) => (selected = on ? tickable.map((i) => i.id) : [])} />
-        <div class="scroll">
+  <div class="wrap">
+    <aside class="side panel in">
+      <header>
+        <div><h1>{t('space.title')}</h1><p>{fill('space.used', { used: size(view.disk[1]), total: size(view.disk[0]) })}</p></div>
+        <button class="pill" disabled={space.busy} onclick={() => space.go('scan')}>{t('scan.again')}</button>
+      </header>
+      <div class="meter" aria-hidden="true"><i style="width:{view.disk[0] ? (view.disk[1] / view.disk[0]) * 100 : 0}%"></i></div>
+      <SelectAll count={tickable.length} picked={chosen.length} onchange={(on) => (selected = on ? tickable.map((i) => i.id) : [])} />
+      <div class="scroll">
         {#each items as item (item.id)}
-          <div class="item">
+          <div class={['item', { lit: hover === item.id }]} role="presentation" onpointerenter={() => (hover = item.id)} onpointerleave={() => (hover = null)}>
             {#if item.note === 'protected'}
               <i aria-hidden="true">🔒</i>
             {:else}
@@ -84,17 +72,46 @@
         {:else}
           <p class="note">{t('space.empty')}</p>
         {/each}
+      </div>
+    </aside>
+    <section class="main">
+      <nav class="crumbs" dir="ltr">
+        {#each view.crumbs as crumb, n}
+          {#if n}<span>/</span>{/if}
+          <button disabled={n === view.crumbs.length - 1 || space.busy} onclick={() => space.go('up', n)}><bdi>{crumb}</bdi></button>
+        {/each}
+        <b>{size(view.total)}</b>
+        {#if space.moved}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
+      </nav>
+      {#if space.moved}
+        <p class="moved" role="status">{fill('done.moved', { size: size(space.moved.bytes) })}{#if space.moved.skipped} · {t('done.skipped')}: {space.moved.skipped}{/if}</p>
+      {/if}
+      {#if space.failed}<p class="moved" role="alert">{t('scan.failed')}</p>{/if}
+      <div class="map" dir="ltr" aria-busy={space.busy} bind:clientWidth={width} bind:clientHeight={height}>
+        {#key view.crumbs.join('/')}
+          {#each bubbles as b, n (b.item?.id ?? -1)}
+            <div class="seat" style="left:{b.x + 12 - b.r}px;top:{b.y + 12 - b.r}px;width:{b.r * 2}px;height:{b.r * 2}px;--i:{n}">
+              <button class={['ball', `h${n % hues.length}`, { lit: b.item && hover === b.item.id, ticked: b.item && selected.includes(b.item.id) }]}
+                disabled={b.item?.rule !== 'folder' || space.busy} onclick={() => b.item && open(b.item.id, b.item.rule)}
+                onpointerenter={() => (hover = b.item?.id ?? null)} onpointerleave={() => (hover = null)}>
+                {#if b.r > 58}<span class="art"><Icon kind={hues[n % hues.length]} /></span>{/if}
+                {#if b.item?.note === 'protected'}<span aria-hidden="true">🔒</span>{/if}
+                <strong><bdi>{b.item?.name ?? t('space.other')}</bdi></strong>
+                {#if b.r > 36}<span>{size(b.bytes)}</span>{/if}
+              </button>
+            </div>
+          {/each}
+        {/key}
+      </div>
+      <footer class="panel">
+        <div>
+          <strong>{fill('review.selected', { total: size(chosenBytes) })}</strong>
+          <span dir="ltr">{chosen.length === 1 ? chosen[0].path : ''}</span>
         </div>
-      </div>
-    </div>
-    <footer>
-      <div>
-        <strong>{fill('review.selected', { total: size(chosenBytes) })}</strong>
-        <span dir="ltr">{chosen.length === 1 ? chosen[0].path : ''}</span>
-      </div>
-      <button class="pill" disabled={chosen.length !== 1} onclick={() => reveal('lens', chosen[0].id)}>{t('space.reveal')}</button>
-      <button class="pill main" disabled={!chosen.length || space.busy} onclick={() => (asking = true)}>{t('confirm.move')}</button>
-    </footer>
+        <button class="pill" disabled={chosen.length !== 1} onclick={() => reveal('lens', chosen[0].id)}>{t('space.reveal')}</button>
+        <button class="pill solid" disabled={!chosen.length || space.busy} onclick={() => (asking = true)}>{t('confirm.move')}</button>
+      </footer>
+    </section>
   </div>
   {#if asking}
     <Confirm title={fill('confirm.title', { total: size(chosenBytes) })}
@@ -104,30 +121,42 @@
 {/if}
 
 <style>
-  .crumbs { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; color: var(--tx3); }
-  .crumbs button { padding: 0; border: 0; background: none; color: var(--ac); }
-  .crumbs button:disabled { color: var(--tx); font-weight: 800; cursor: default; }
-  .crumbs b { margin-left: auto; color: var(--tx2); }
-  .moved { padding-bottom: 8px; color: var(--tx2); }
-  .columns { flex: 1; min-height: 0; display: flex; gap: 24px; padding-bottom: 12px; }
-  .columns[aria-busy='true'] { opacity: .5; }
-  .map { position: relative; flex: 1; min-width: 0; }
-  .map button { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px; overflow: hidden; border: 2px solid var(--bg); border-radius: 12px; text-align: start; }
-  .map button:disabled { cursor: default; }
-  .map strong { font-size: 14px; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .map span { font-size: 13px; }
-  .c0 { background: var(--ac); color: var(--on); }
-  .c1 { background: color-mix(in srgb, var(--ac) 45%, var(--bg)); color: var(--tx); }
-  .c2 { background: color-mix(in srgb, var(--ac) 24%, var(--bg)); color: var(--tx); }
-  .c3 { background: var(--line); color: var(--tx); }
-  .side { flex: none; width: 330px; min-height: 0; display: flex; flex-direction: column; }
+  .wrap { position: absolute; top: 6px; bottom: 24px; left: 40px; right: 40px; display: flex; gap: 16px; }
+  .side { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 20px 8px; }
+  header div { flex: 1; min-width: 0; }
+  header h1 { font-size: 24px; }
+  header p { font-size: 13px; color: var(--tx2); }
+  .meter { flex: none; height: 8px; margin: 0 20px 6px; border-radius: 9px; background: var(--hair); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 9px; background: var(--c4); }
   .item { min-height: 48px; }
-  .item i { width: 22px; font-style: normal; font-size: 12px; text-align: center; }
-  .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.lit { background: var(--glass2); }
+  .item i { width: 24px; font-style: normal; font-size: 12px; text-align: center; }
+  .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: start; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name:disabled { cursor: default; }
-  footer { display: flex; align-items: center; gap: 12px; padding: 14px 0 24px; border-top: 1px solid var(--line); }
+  .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .crumbs { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; color: var(--tx2); }
+  .crumbs > button:not(.pill) { padding: 0; border: 0; background: none; text-decoration: underline; }
+  .crumbs button:disabled { color: var(--tx); font-weight: 900; text-decoration: none; cursor: default; }
+  .crumbs b { margin-left: auto; color: var(--tx); }
+  .moved { color: var(--tx2); }
+  .map { position: relative; flex: 1; min-height: 0; }
+  .map[aria-busy='true'] { opacity: .5; }
+  .seat { position: absolute; animation: blow .7s cubic-bezier(.3, 1.5, .5, 1) backwards, bob 4.5s ease-in-out infinite alternate; animation-delay: calc(var(--i) * 60ms), calc(var(--i) * -700ms); }
+  .seat:hover { z-index: 2; }
+  .ball { width: 100%; height: 100%; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; border: 1px solid var(--edge); --hue: var(--c4); background: radial-gradient(circle at 34% 24%, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 34%, transparent 60%), radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--hue) 20%, transparent) 40%, var(--hue)); box-shadow: 0 16px 36px var(--shadow); transition: scale .25s cubic-bezier(.3, 1.8, .5, 1); }
+  .ball:disabled { cursor: default; }
+  .ball.lit { scale: 1.08; }
+  .ball.ticked { border: 3px solid var(--tx); }
+  .h1 { --hue: #d8467f; } .h2 { --hue: #4a6cf0; } .h3 { --hue: #14a7b4; } .h4 { --hue: #1faf7e; } .h5 { --hue: #ee8434; } .h6 { --hue: #8a55e6; } .h7 { --hue: #d99a3e; } .h8 { --hue: #3b7fd9; }
+  .h0 { --hue: #6d7f9f; }
+  .art { width: 40%; height: 40%; }
+  .ball strong { max-width: 90%; font-size: 14px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ball span { font-size: 12px; }
+  footer { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 18px; }
   footer div { flex: 1; min-width: 0; }
-  footer strong { display: block; font-size: 24px; font-weight: 900; }
-  footer span { display: block; min-height: 20px; font-size: 13px; color: var(--tx3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .main { background: var(--tx); border-color: var(--tx); color: var(--bg); }
+  footer strong { display: block; font-size: 22px; font-weight: 900; }
+  footer span { display: block; min-height: 18px; font-size: 12px; color: var(--tx3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @keyframes blow { from { opacity: 0; transform: scale(.2); } }
+  @keyframes bob { from { transform: translateY(-5px); } to { transform: translateY(6px); } }
 </style>

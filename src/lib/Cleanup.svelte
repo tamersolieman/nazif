@@ -1,17 +1,26 @@
 <script lang="ts">
+  import Card from './Card.svelte'
+  import Celebrate from './Celebrate.svelte'
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
   import Footer from './Footer.svelte'
+  import Hero from './Hero.svelte'
+  import Icon from './Icon.svelte'
+  import Orb from './Orb.svelte'
+  import Review from './Review.svelte'
+  import Scanner from './Scanner.svelte'
   import SelectAll from './SelectAll.svelte'
-  import SkyScreen from './SkyScreen.svelte'
+  import { areaIcon, looksIn } from './looks'
   import { cleanup, fill, junkAreas, size, total, type Area, type Item } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
 
   let { focus, onlog }: { focus: Area; onlog: () => void } = $props()
   let area = $state<Area>('junk')
+  let detail = $state(false)
   let open = $state<string[]>([])
   let asking = $state(false)
-  $effect(() => { area = focus })
+  // Asking for one category goes straight to its list.
+  $effect(() => { area = focus; detail = focus !== 'junk' })
 
   const inArea = (a: Area) => cleanup.items.filter((i) => i.area === a)
   const rules = $derived([...new Set(inArea(area).map((i) => i.rule))].map((rule) => ({ rule, items: inArea(area).filter((i) => i.rule === rule) })))
@@ -26,119 +35,104 @@
     ...(trashed ? [fill('confirm.trash', { size: size(trashed) })] : []),
     ...(permanent ? [fill('confirm.permanent', { size: size(permanent) })] : []),
   ])
+  const spans = [[6, 2], [6, 1], [3, 1], [3, 1]]
+  const show = (a: Area) => { area = a; detail = true }
 </script>
 
 {#if cleanup.stage === 'idle'}
-  <SkyScreen title={t('nav.cleanup')} lead={cleanup.failed ? t('scan.failed') : t('cleanup.lead')}>
-    {#snippet actions()}<button class="btn" onclick={() => cleanup.scan()}>{t('scan.start')}</button>{/snippet}
-    {#snippet aside()}
-      {#each junkAreas as a}<div class="feature"><strong>{cat(a)}</strong><span>{t(`cat.${a}.detail` as Key)}</span></div>{/each}
-    {/snippet}
-  </SkyScreen>
-{:else if cleanup.stage === 'scanning' || cleanup.stage === 'working'}
-  <SkyScreen title={t('scan.title')} lead={cleanup.stage === 'working' ? t('working') : t('scan.lead')}>
-    {#snippet aside()}
-      {#each junkAreas as a, n}
-        <div class="feature" role="status"><strong>{cat(a)}</strong>
-          <span>{cleanup.stage === 'working' ? t('working') : t(n < cleanup.step ? 'scan.done' : n === cleanup.step ? 'scan.doing' : 'scan.waiting')}</span></div>
+  <Hero kind="cleanup" title={t('nav.cleanup')} lead={cleanup.failed ? t('scan.failed') : t('cleanup.lead')}
+    features={junkAreas.map((a) => ({ icon: areaIcon[a], title: cat(a), text: t(`cat.${a}.detail` as Key) }))}
+    action={{ label: t('scan.start'), onclick: () => cleanup.scan() }} />
+{:else if cleanup.stage === 'scanning'}
+  <Scanner kind="cleanup" title={t('scan.title')} steps={junkAreas.map(cat)} step={cleanup.step} paths={junkAreas.map((a) => looksIn[a])} />
+{:else if cleanup.stage === 'working'}
+  <Scanner kind="cleanup" title={t('working')} cleaning={true} />
+{:else if cleanup.stage === 'done'}
+  <Celebrate title={t('done.title')} lead={[cleanup.result.freed ? fill('done.freed', { size: size(cleanup.result.freed) }) : '', cleanup.result.moved ? fill('done.moved', { size: size(cleanup.result.moved) }) : ''].join(' ')}>
+    {#if cleanup.result.rows.length || cleanup.result.skipped}
+      <div class="panel result">
+        {#each cleanup.result.rows as [key, bytes]}<div class="item"><strong class="grow">{t(key)}</strong><b dir="ltr">{size(bytes)}</b></div>{/each}
+        {#if cleanup.result.skipped}<div class="item"><strong class="grow">{t('done.skipped')}</strong><b>{cleanup.result.skipped}</b></div>{/if}
+      </div>
+    {/if}
+    <div class="buttons">
+      <button class="btn solid" onclick={() => cleanup.reset()}>{t('done.close')}</button>
+      <button class="btn" onclick={onlog}>{t('done.log')}</button>
+    </div>
+  </Celebrate>
+{:else if !detail}
+  <div class="head in">
+    <h1>{fill('review.found', { size: size(total(cleanup.items)) })}</h1>
+    <div class="buttons">
+      <button class="pill" onclick={() => (detail = true)}>{t('review.all')}</button>
+      <button class="pill" onclick={() => cleanup.scan()}>{t('scan.again')}</button>
+    </div>
+  </div>
+  <div class="bento">
+    {#each junkAreas as a, n}
+      <Card icon={areaIcon[a]} name={cat(a)} bytes={total(inArea(a))} sub={t(`cat.${a}.detail` as Key)} i={n + 1} span={spans[n][0]} rows={spans[n][1]} review={() => show(a)} label={t('smart.review')} />
+    {/each}
+  </div>
+  <Orb label={t('clean')} disabled={!chosen.length} onclick={() => (asking = true)} />
+{:else}
+  <Review>
+    {#snippet side()}
+      <button class="pill back" onclick={() => (detail = false)}>{t('back')}</button>
+      <SelectAll count={cleanup.items.length} picked={chosen.length} onchange={(on) => set(cleanup.items, on)} />
+      {#each junkAreas as a}
+        <div class={['cat', { current: area === a }]}>
+          <Check on={all(inArea(a))} mixed={some(inArea(a))} label={cat(a)} onchange={(on) => set(inArea(a), on)} />
+          <button class="pick" aria-pressed={area === a} onclick={() => (area = a)}><Icon kind={areaIcon[a]} /><b>{cat(a)}</b><bdi dir="ltr">{size(total(inArea(a)))}</bdi></button>
+        </div>
       {/each}
     {/snippet}
-  </SkyScreen>
-{:else if cleanup.stage === 'done'}
-  <SkyScreen title={t('done.title')} lead={[cleanup.result.freed ? fill('done.freed', { size: size(cleanup.result.freed) }) : '', cleanup.result.moved ? fill('done.moved', { size: size(cleanup.result.moved) }) : ''].join(' ')}>
-    {#snippet actions()}
-      <button class="btn" onclick={() => cleanup.reset()}>{t('done.close')}</button>
-      <button class="btn secondary" onclick={onlog}>{t('done.log')}</button>
-    {/snippet}
-    {#snippet aside()}
-      {#each cleanup.result.rows as [key, bytes]}<div class="line"><strong>{t(key)}</strong><b dir="ltr">{size(bytes)}</b></div>{/each}
-      {#if cleanup.result.skipped}<div class="line"><strong>{t('done.skipped')}</strong><b>{cleanup.result.skipped}</b></div>{/if}
-    {/snippet}
-  </SkyScreen>
-{:else}
-  <div class="page">
     <header>
-      <h1 dir="ltr">{size(total(chosen))}</h1>
-      <p>{fill('review.of', { total: size(total(cleanup.items)) })}</p>
+      <div><h1>{cat(area)}</h1><p>{fill('review.of', { total: size(total(cleanup.items)) })}</p></div>
       <button class="pill" onclick={() => cleanup.scan()}>{t('scan.again')}</button>
     </header>
-    <div class="bar" aria-hidden="true">
-      {#each junkAreas as a, n}<span class="c{n}" style="flex: {total(inArea(a).filter((i) => i.selected))}"></span>{/each}
-      <span class="rest" style="flex: {total(cleanup.items) - total(chosen) || (cleanup.items.length ? 0 : 1)}"></span>
-    </div>
-    <div class="columns">
-      <div class="cats">
-        <SelectAll count={cleanup.items.length} picked={chosen.length} onchange={(on) => set(cleanup.items, on)} />
-        {#each junkAreas as a}
-          <div class={['cat', { current: area === a }]}>
-            <Check on={all(inArea(a))} mixed={some(inArea(a))} label={cat(a)} onchange={(on) => set(inArea(a), on)} />
-            <button class="name" aria-pressed={area === a} onclick={() => (area = a)}><span>{cat(a)}</span><b dir="ltr">{size(total(inArea(a)))}</b></button>
-          </div>
-        {/each}
-      </div>
-      <div class="list">
-        {#each rules as { rule, items } (area + rule)}
-          <div class="row">
-            <Check on={all(items)} mixed={some(items)} label={t(`rule.${rule}` as Key)} onchange={(on) => set(items, on)} />
-            <button class="name" aria-expanded={open.includes(area + rule)} onclick={() => (open = open.includes(area + rule) ? open.filter((k) => k !== area + rule) : [...open, area + rule])}>
-              <span><strong>{t(`rule.${rule}` as Key)}</strong><small>{fill('review.items', { n: items.length })} · {t('review.show')}</small></span>
-              {#if rule === 'installers' || rule === 'aiModels'}<em>{t('review.check')}</em>{/if}
-              <b dir="ltr">{size(total(items))}</b>
-            </button>
-          </div>
-          {#if open.includes(area + rule)}
-            {#each items as item (item.id)}
-              <div class="row sub">
-                <Check on={item.selected} label={item.name} onchange={(on) => (item.selected = on)} />
-                <code dir="ltr">{item.path}</code>
-                <b dir="ltr">{size(item.bytes)}</b>
-              </div>
-            {/each}
-          {/if}
-        {:else}
-          <p class="empty">{t('review.empty')}</p>
-        {/each}
-      </div>
+    <div class="scroll">
+      {#each rules as { rule, items } (area + rule)}
+        <div class="item">
+          <Check on={all(items)} mixed={some(items)} label={t(`rule.${rule}` as Key)} onchange={(on) => set(items, on)} />
+          <button class="name grow" aria-expanded={open.includes(area + rule)} onclick={() => (open = open.includes(area + rule) ? open.filter((k) => k !== area + rule) : [...open, area + rule])}>
+            <strong>{t(`rule.${rule}` as Key)}</strong><small>{fill('review.items', { n: items.length })} · {t('review.show')}</small>
+          </button>
+          {#if rule === 'installers' || rule === 'aiModels'}<span class="chip">{t('review.check')}</span>{/if}
+          <b dir="ltr">{size(total(items))}</b>
+        </div>
+        {#if open.includes(area + rule)}
+          {#each items as item (item.id)}
+            <div class="item sub">
+              <Check on={item.selected} label={item.name} onchange={(on) => (item.selected = on)} />
+              <code class="grow" dir="ltr">{item.path}</code>
+              <b dir="ltr">{size(item.bytes)}</b>
+            </div>
+          {/each}
+        {/if}
+      {:else}
+        <p class="note">{t('review.empty')}</p>
+      {/each}
     </div>
     <Footer summary={fill('review.selected', { total: size(total(chosen)) })} note={t('review.note')} action={t('clean')} disabled={!chosen.length} onclick={() => (asking = true)} />
-  </div>
-  {#if asking}
-    <Confirm title={fill('confirm.title', { total: size(total(chosen)) })} lines={confirmLines} danger={permanent > 0}
-      action={t(permanent ? 'confirm.go' : 'confirm.move')} oncancel={() => (asking = false)} onconfirm={() => { asking = false; cleanup.remove() }} />
-  {/if}
+  </Review>
+{/if}
+{#if asking && cleanup.stage === 'review'}
+  <Confirm title={fill('confirm.title', { total: size(total(chosen)) })} lines={confirmLines} danger={permanent > 0}
+    action={t(permanent ? 'confirm.go' : 'confirm.move')} oncancel={() => (asking = false)} onconfirm={() => { asking = false; cleanup.remove() }} />
 {/if}
 
 <style>
-  .feature { min-height: 66px; display: flex; flex-direction: column; justify-content: center; border-bottom: 1px solid var(--sky-line); }
-  .line { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--sky-line); }
-  .feature:last-child, .line:last-child { border-bottom: 0; }
-  .feature strong { font-size: 17px; }
-  .feature span { font-size: 14px; color: var(--sky-sub); }
-  .page { position: absolute; top: 58px; bottom: 0; left: 56px; right: 56px; display: flex; flex-direction: column; }
-  header { display: flex; align-items: flex-end; gap: 16px; padding: 20px 0 14px; }
-  h1 { font-size: 64px; line-height: 1; }
-  header p { flex: 1; font-size: 16px; color: var(--tx2); }
-  .pill { min-height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 800; }
-  .bar { display: flex; gap: 4px; height: 10px; margin-bottom: 14px; }
-  .bar span { border-radius: 999px; min-width: 0; }
-  .c0 { background: var(--ac); } .c1 { background: var(--tx3); } .c2 { background: var(--tx); } .c3 { background: var(--amb); }
-  .rest { background: var(--line); }
-  .columns { flex: 1; min-height: 0; display: flex; gap: 48px; }
-  .cats { width: 320px; flex: none; }
-  .list { flex: 1; min-width: 0; overflow: auto; }
-  .cat, .row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
-  .cat { min-height: 68px; }
-  .row { min-height: 64px; }
-  .sub { min-height: 40px; padding-inline-start: 34px; }
-  .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; text-align: start; }
-  .name span { flex: 1; min-width: 0; }
-  .name b { font-size: 14px; font-weight: 500; color: var(--tx2); }
-  .cat .name b { font-size: 21px; font-weight: 900; color: var(--tx); }
-  .current .name span { font-weight: 800; }
-  small { display: block; font-size: 12px; color: var(--tx3); }
-  strong { display: block; font-weight: 500; }
-  em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--am); }
-  code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--tx2); user-select: text; -webkit-user-select: text; }
-  .sub b { font-size: 13px; font-weight: 500; color: var(--tx2); }
-  .empty { padding: 24px 0; color: var(--tx3); }
+  .buttons { display: flex; justify-content: center; gap: 10px; }
+  .result { width: 440px; max-height: 190px; overflow: auto; margin: 0 auto 14px; text-align: start; }
+  .result .item { min-height: 40px; }
+  .back { align-self: flex-start; margin-bottom: 4px; }
+  div.cat { padding-block: 4px; }
+  .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; text-align: start; }
+  .pick :global(.obj) { width: 34px; height: 34px; }
+  .pick b { font-size: 14px; }
+  .pick bdi { font-size: 13px; }
+  .name { padding: 0; border: 0; background: none; text-align: start; }
+  .name strong, .name small { display: block; }
+  .sub { min-height: 40px; padding-inline-start: 54px; }
+  code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--tx2); user-select: text; -webkit-user-select: text; text-align: left; }
 </style>

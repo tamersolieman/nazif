@@ -3,8 +3,11 @@
   import Confirm from './Confirm.svelte'
   import Done from './Done.svelte'
   import Footer from './Footer.svelte'
+  import Hero from './Hero.svelte'
+  import Icon from './Icon.svelte'
+  import Review from './Review.svelte'
+  import Scanner from './Scanner.svelte'
   import SelectAll from './SelectAll.svelte'
-  import SkyScreen from './SkyScreen.svelte'
   import Updates from './Updates.svelte'
   import { updates } from './checker.svelte'
   import { fill, isolate, leftovers, size, total, uninstaller } from './scan.svelte'
@@ -29,16 +32,20 @@
 </script>
 
 {#if !started}
-  <SkyScreen title={t('apps.title')} lead={uninstaller.failed ? t('scan.failed') : t('apps.lead')}>
-    {#snippet actions()}<button class="btn" onclick={() => session.scan()}>{t('scan.start')}</button>{/snippet}
-    {#snippet aside()}
-      <div class="feature"><strong>{t('apps.uninstaller')}</strong><span>{t('apps.uninstaller.detail')}</span></div>
-      <div class="feature"><strong>{t('apps.leftovers')}</strong><span>{t('apps.leftovers.detail')}</span></div>
-      <div class="feature"><strong>{t('apps.updates')}</strong><span>{t('apps.updates.detail')}</span></div>
-    {/snippet}
-  </SkyScreen>
+  <Hero kind="apps" title={t('apps.title')} lead={uninstaller.failed ? t('scan.failed') : t('apps.lead')}
+    features={[
+      { icon: 'apps', title: t('apps.uninstaller'), text: t('apps.uninstaller.detail') },
+      { icon: 'cleanup', title: t('apps.leftovers'), text: t('apps.leftovers.detail') },
+      { icon: 'home', title: t('apps.updates'), text: t('apps.updates.detail') },
+    ]}
+    action={{ label: t('scan.start'), onclick: () => session.scan() }} />
 {:else}
-  <div class="sheet">
+  <Review>
+    {#snippet side()}
+      {#each [['uninstaller', 'apps'], ['leftovers', 'cleanup'], ['updates', 'home']] as const as [id, icon]}
+        <button class="cat" aria-pressed={tab === id} onclick={() => (tab = id)}><Icon kind={icon} /><b>{t(`apps.${id}`)}</b></button>
+      {/each}
+    {/snippet}
     <header>
       <div><h1>{t(`apps.${tab}`)}</h1><p>{tab !== 'updates' && session.failed ? t('scan.failed') : t(tab === 'uninstaller' ? 'uninstall.lead' : tab === 'leftovers' ? 'leftovers.lead' : 'updates.lead')}</p></div>
       {#if tab === 'updates'}
@@ -48,15 +55,12 @@
         <button class="pill" disabled={busy} onclick={() => session.scan()}>{t('scan.again')}</button>
       {/if}
     </header>
-    <nav class="tabs" aria-label={t('tabs.label')}>
-      {#each ['uninstaller', 'leftovers', 'updates'] as const as id}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(`apps.${id}`)}</button>{/each}
-    </nav>
     {#if tab === 'updates'}
       <Updates />
     {:else if busy}
-      <div class="scroll"><p class="note" role="status">{t(session.stage === 'scanning' ? 'scan.doing' : 'working')}</p></div>
+      <div class="scroll busy"><Scanner small kind="apps" title={t(session.stage === 'scanning' ? 'scan.doing' : 'working')} cleaning={session.stage === 'working'} /></div>
     {:else if session.stage === 'done'}
-      <div class="scroll"><Done {session} /></div>
+      <Done {session} />
     {:else if tab === 'uninstaller'}
       <div class="columns">
         <div class="scroll apps">
@@ -115,7 +119,7 @@
       <Footer summary={chosen.length ? fill('review.selected', { total: size(total(chosen)) }) : t('leftovers.none')} note={t('leftovers.note')} action={t('confirm.move')}
         disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />
     {/if}
-  </div>
+  </Review>
   {#if asking}
     <Confirm title={tab === 'uninstaller' && current ? fill('uninstall.ask', { name: current.label }) : fill('confirm.title', { total: size(total(chosen)) })}
       lines={[fill('confirm.items', { n: chosen.length }), fill('confirm.trash', { size: size(total(chosen)) })]} danger={tab === 'uninstaller'}
@@ -125,10 +129,11 @@
 {/if}
 
 <style>
-  .columns { flex: 1; min-height: 0; display: flex; gap: 40px; }
-  .apps { flex: none; width: 380px; }
-  button.item { width: 100%; padding: 0 10px; border-width: 0 0 1px; background: none; text-align: start; }
-  button.item.current { background: color-mix(in srgb, var(--ac) 14%, transparent); }
-  h2 { margin: 14px 0 0; font-size: 16px; color: var(--tx); }
+  .columns { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--edge); }
+  .busy { position: relative; }
+  .apps { flex: none; width: 300px; border-inline-end: 1px solid var(--edge); }
+  button.item { width: 100%; border-width: 0 0 1px; background: none; text-align: start; }
+  button.item.current { background: var(--glass2); }
+  h2 { margin: 14px 20px 0; font-size: 16px; color: var(--tx); }
   .locked i { width: 22px; text-align: center; font-style: normal; color: var(--ok); font-weight: 900; }
 </style>

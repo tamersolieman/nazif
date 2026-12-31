@@ -19,6 +19,6 @@
 <div bind:this={box}>{#if src}<img {src} alt="" />{/if}</div>
 
 <style>
-  div { height: 130px; background: var(--line); }
+  div { height: 130px; background: var(--hair); }
   img { width: 100%; height: 100%; object-fit: cover; display: block; }
 </style>

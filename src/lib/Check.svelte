@@ -5,6 +5,6 @@
 <button role="checkbox" aria-checked={mixed ? 'mixed' : on} aria-label={label} class={{ on: on || mixed }} onclick={() => onchange(!on)}>{mixed ? '–' : '✓'}</button>
 
 <style>
-  button { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 999px; border: 1.5px solid var(--tx3); background: transparent; color: transparent; font-size: 13px; font-weight: 900; line-height: 1; }
-  .on { background: var(--ac); border-color: var(--ac); color: var(--on); }
+  button { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 8px; border: 2px solid var(--tx3); background: transparent; color: transparent; font-size: 14px; font-weight: 900; line-height: 1; transition: transform .2s cubic-bezier(.3, 2, .5, 1); }
+  .on { background: var(--btn); border-color: var(--btn); color: var(--btnTx); transform: scale(1.08); }
 </style>

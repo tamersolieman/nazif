@@ -78,6 +78,6 @@
 {/if}
 
 <style>
-  i { width: 22px; }
-  .result { padding-top: 10px; color: var(--tx2); }
+  i { width: 24px; }
+  .result { padding: 0 20px 10px; color: var(--tx2); }
 </style>

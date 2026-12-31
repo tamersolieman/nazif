@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import SkyScreen from './SkyScreen.svelte'
+  import Hero from './Hero.svelte'
+  import Icon from './Icon.svelte'
+  import Review from './Review.svelte'
+  import Scanner from './Scanner.svelte'
   import { openPane, runMaintenance, setStartupItem, startupItems, type Startup, type TaskResult } from './backend'
   import { t } from './prefs.svelte'
 
@@ -31,22 +34,22 @@
 </script>
 
 {#if !started}
-  <SkyScreen title={t('perf.title')} lead={t('perf.lead')}>
-    {#snippet actions()}<button class="btn" onclick={() => (started = true)}>{t('tools.open')}</button>{/snippet}
-    {#snippet aside()}
-      <div class="feature"><strong>{t('perf.tasks')}</strong><span>{t('perf.tasks.detail')}</span></div>
-      <div class="feature"><strong>{t('perf.startup')}</strong><span>{t('perf.startup.detail')}</span></div>
-    {/snippet}
-  </SkyScreen>
+  <Hero kind="performance" title={t('perf.title')} lead={t('perf.lead')}
+    features={[
+      { icon: 'tools', title: t('perf.tasks'), text: t('perf.tasks.detail') },
+      { icon: 'performance', title: t('perf.startup'), text: t('perf.startup.detail') },
+    ]}
+    action={{ label: t('tools.open'), onclick: () => (started = true) }} />
 {:else}
-  <div class="sheet">
+  <Review>
+    {#snippet side()}
+      <button class="cat" aria-pressed={tab === 'tasks'} onclick={() => (tab = 'tasks')}><Icon kind="tools" /><b>{t('perf.tasks')}</b></button>
+      <button class="cat" aria-pressed={tab === 'startup'} onclick={() => (tab = 'startup')}><Icon kind="performance" /><b>{t('perf.startup')}</b></button>
+    {/snippet}
     <header>
       <div><h1>{t(`perf.${tab}`)}</h1><p>{t(tab === 'tasks' ? 'tasks.lead' : 'startup.lead')}</p></div>
       {#if tab === 'startup'}<button class="pill" disabled={busy} onclick={load}>{t('scan.again')}</button>{/if}
     </header>
-    <nav class="tabs" aria-label={t('tabs.label')}>
-      {#each ['tasks', 'startup'] as const as id}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(`perf.${id}`)}</button>{/each}
-    </nav>
     <div class="scroll">
       {#if tab === 'tasks'}
         {#each tasks as task}
@@ -58,7 +61,7 @@
           </div>
         {/each}
       {:else if !data}
-        <p class="note" role="status">{t('scan.doing')}</p>
+        <div class="busy"><Scanner small kind="performance" title={t('scan.doing')} /></div>
       {:else}
         {#if failed}<p class="note" role="alert">{t('startup.failed')}</p>{/if}
         <h2>{t('startup.login')}</h2>
@@ -85,13 +88,14 @@
         {/each}
       {/if}
     </div>
-  </div>
+  </Review>
 {/if}
 
 <style>
   .item strong[dir='ltr'], .item small[dir='ltr'] { text-align: left; }
-  .switch { flex: none; width: 44px; height: 26px; padding: 2px; display: flex; border: 0; border-radius: 999px; background: var(--line2); }
-  .switch i { width: 22px; height: 22px; border-radius: 999px; background: var(--card); }
-  .switch[aria-checked='true'] { background: var(--ac); justify-content: flex-end; }
+  .busy { position: relative; height: 260px; }
+  .switch { flex: none; width: 44px; height: 26px; padding: 2px; display: flex; border: 0; border-radius: 999px; background: var(--hair); }
+  .switch i { width: 22px; height: 22px; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+  .switch[aria-checked='true'] { background: var(--c5); justify-content: flex-end; }
   .switch:disabled { opacity: .5; }
 </style>

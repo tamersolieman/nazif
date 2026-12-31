@@ -1,0 +1,157 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import Icon from './Icon.svelte'
+  import type { Kind } from './art'
+  import { exportLog, removalLog, restoreItem, type LogEntry } from './backend'
+  import { burst } from './fx'
+  import { prefs, t } from './prefs.svelte'
+  import { fill, size } from './scan.svelte'
+  import { count } from './count'
+
+  type Group = 'trash' | 'removed' | 'restored' | 'failed'
+  const groups: Group[] = ['trash', 'removed', 'restored', 'failed']
+  const label: Record<Group, 'log.trash' | 'log.permanent' | 'log.restored' | 'log.failed'> = { trash: 'log.trash', removed: 'log.permanent', restored: 'log.restored', failed: 'log.failed' }
+  const colour: Record<Group, string> = { trash: '#5fb8ff', removed: '#c9a6ff', restored: '#62d99a', failed: '#ff7b72' }
+
+  let log = $state<LogEntry[] | null>(null)
+  let filter = $state<Group | 'all'>('all')
+  let query = $state('')
+  let failed = $state(false)
+  let toast = $state(false)
+  onMount(async () => { log = await removalLog().catch(() => []) })
+
+  // "started" without an ending means the removal was interrupted.
+  const kind = (e: LogEntry): Group => (e.outcome === 'removed' ? (e.mode === 'trash' ? 'trash' : 'removed') : e.outcome === 'restored' ? 'restored' : 'failed')
+  const outcome = (e: LogEntry) => t(e.outcome === 'started' ? 'log.started' : label[kind(e)])
+  const name = (path: string) => path.split('/').filter(Boolean).pop() ?? path
+  const icon = (path: string): Kind =>
+    path.endsWith('.app') || path.includes('/Application Support/') || path.includes('/Containers/') ? 'apps'
+    : path.includes('/.Trash') ? 'files'
+    : path.includes('/Caches') || path.includes('/Logs') || path.includes('/Developer/') ? 'cleanup'
+    : path.includes('/Safari') || path.includes('/Cookies') || path.includes('/Chrome') ? 'privacy'
+    : path.includes('LaunchAgents') ? 'performance' : 'files'
+
+  const shown = $derived((log ?? []).filter((e) => (filter === 'all' || kind(e) === filter) && e.path.toLowerCase().includes(query.trim().toLowerCase())))
+
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+  const ago = (time: number) => Math.round((midnight(Date.now()) - midnight(time)) / 864e5)
+  const locale = $derived(prefs.lang === 'ar' ? 'ar-u-nu-latn' : 'en')
+  const day = (time: number) => (ago(time) === 0 ? t('history.today') : ago(time) === 1 ? t('history.yesterday') : new Date(time).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' }))
+  const clock = (time: number) => new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+  const days = $derived.by(() => {
+    const list: { title: string; bytes: number; entries: LogEntry[] }[] = []
+    for (const e of shown) {
+      const title = day(e.time)
+      if (list.at(-1)?.title !== title) list.push({ title, bytes: 0, entries: [] })
+      const last = list.at(-1)!
+      last.entries.push(e)
+      if (e.outcome === 'removed') last.bytes += e.bytes
+    }
+    return list
+  })
+  const week = $derived([6, 5, 4, 3, 2, 1, 0].map((d) => ({
+    letter: new Date(Date.now() - d * 864e5).toLocaleDateString(locale, { weekday: 'narrow' }),
+    bytes: (log ?? []).filter((e) => e.outcome === 'removed' && ago(e.time) === d).reduce((n, e) => n + e.bytes, 0),
+  })))
+  const most = $derived(Math.max(...week.map((w) => w.bytes), 1))
+
+  async function restore(entry: LogEntry, event: MouseEvent) {
+    const r = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    failed = false
+    try {
+      await restoreItem(entry.time, entry.path)
+      burst(r.left + r.width / 2, r.top + r.height / 2, 40)
+      toast = true
+      setTimeout(() => (toast = false), 2200)
+    } catch { failed = true }
+    log = await removalLog()
+  }
+</script>
+
+<section class="stats panel in">
+  <div class="art"><Icon kind="history" /></div>
+  <div><div class="num"><bdi dir="ltr" {@attach count(week.reduce((n, w) => n + w.bytes, 0))}></bdi></div><div class="dim">{t('history.week')}</div></div>
+  <div class="bars" dir="ltr">
+    {#each week as w, i}<div><i style="--i:{i};height:{Math.max(3, (w.bytes / most) * 100)}px"></i>{w.letter}</div>{/each}
+  </div>
+  <p class="hint">{t('history.note')}</p>
+  <button class="pill" disabled={!log?.length} onclick={exportLog}>{t('history.export')}</button>
+</section>
+
+<section class="history">
+  <div class="tools in">
+    {#each ['all', ...groups] as const as f}
+      <button class="chipf" aria-pressed={filter === f} onclick={() => (filter = f)}>{f === 'all' ? t('history.all') : t(label[f])}</button>
+    {/each}
+    <input type="search" bind:value={query} placeholder={t('history.search')} aria-label={t('history.search')} />
+  </div>
+  {#if failed}<p role="alert">{t('log.restore.failed')}</p>{/if}
+  <div class="scroll">
+    {#each days as d (d.title)}
+      <div class="day"><span>{d.title}</span><bdi dir="ltr">{size(d.bytes)}</bdi></div>
+      {#each d.entries as entry, n}
+        <details class="entry in" style="--i:{Math.min(n, 8)}">
+          <summary>
+            <Icon kind={icon(entry.path)} />
+            <span class="grow"><b><bdi>{name(entry.path)}</bdi></b><small dir="ltr">{entry.path}</small></span>
+            <small class="time" dir="ltr">{clock(entry.time)}</small>
+            <span class="tag" style="--dot:{colour[kind(entry)]}">{outcome(entry)}</span>
+            <bdi class="amt" dir="ltr">{size(entry.bytes)}</bdi>
+            <span class="act">
+              {#if entry.outcome === 'removed' && entry.trashed}<button class="pill" onclick={(e) => { e.preventDefault(); restore(entry, e) }}>{t('log.restore')}</button>{/if}
+            </span>
+          </summary>
+          <div class="files" dir="ltr">
+            <span>{fill('log.files', { n: entry.files.length })}</span>
+            {#each entry.files as file}<code>{file}</code>{/each}
+          </div>
+        </details>
+      {/each}
+    {:else}
+      {#if log}
+        <div class="empty"><div class="art"><Icon kind="history" /></div><p class="lead">{t(log.length ? 'history.none' : 'settings.log.empty')}</p></div>
+      {/if}
+    {/each}
+  </div>
+</section>
+{#if toast}<div class="toast" role="status">{t('history.back')}</div>{/if}
+
+<style>
+  .stats { position: absolute; inset-inline-start: 40px; top: 6px; bottom: 24px; width: 280px; padding: 22px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+  .art { flex: none; width: 84px; height: 84px; }
+  .num { font-size: 46px; font-weight: 900; line-height: 1.1; }
+  .dim { color: var(--tx2); }
+  .bars { flex: none; display: flex; align-items: flex-end; gap: 9px; height: 130px; }
+  .bars div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--tx3); }
+  .bars i { width: 100%; border-radius: 8px; background: linear-gradient(var(--c4), var(--c5)); transform-origin: bottom; animation: up .8s cubic-bezier(.3, 1.4, .5, 1) backwards; animation-delay: calc(var(--i) * 60ms); }
+  @keyframes up { from { transform: scaleY(0); } }
+  .hint { font-size: 13px; color: var(--tx3); }
+  .stats .pill { margin-top: auto; flex: none; }
+  .history { position: absolute; inset-inline-start: 336px; inset-inline-end: 40px; top: 6px; bottom: 24px; display: flex; flex-direction: column; gap: 10px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chipf { height: 34px; padding: 0 14px; border-radius: 99px; background: var(--glass); border: 1px solid var(--edge); font-weight: 700; }
+  .chipf[aria-pressed='true'] { background: var(--btn); color: var(--btnTx); }
+  input { margin-inline-start: auto; width: 180px; height: 34px; border-radius: 99px; border: 1px solid var(--edge); background: var(--glass); padding: 0 16px; }
+  input::placeholder { color: var(--tx3); }
+  .day { display: flex; justify-content: space-between; padding: 10px 4px 6px; font-weight: 900; color: var(--tx2); }
+  .entry { margin-bottom: 8px; border-radius: 18px; background: var(--glass); border: 1px solid var(--edge); overflow: hidden; }
+  summary { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary :global(.obj) { flex: none; width: 40px; height: 40px; }
+  .grow { flex: 1; min-width: 0; }
+  .grow b, .grow small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global([dir='rtl']) .grow small { text-align: right; }
+  small { font-size: 12px; color: var(--tx3); }
+  .time { flex: none; }
+  .tag { flex: none; font-size: 12px; font-weight: 900; padding: 4px 12px; border-radius: 99px; background: var(--glass2); white-space: nowrap; }
+  .tag::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; background: var(--dot); }
+  .amt { flex: none; width: 66px; text-align: end; font-weight: 800; }
+  .act { flex: none; width: 86px; text-align: end; }
+  .files { max-height: 180px; overflow: auto; padding: 0 66px 12px; font-size: 12px; color: var(--tx2); }
+  .files span { display: block; font-weight: 800; }
+  code { display: block; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 60px; }
+  .empty .art { width: 120px; height: 120px; }
+  .toast { position: absolute; bottom: 22px; left: 50%; translate: -50% 0; z-index: 9; padding: 10px 20px; border-radius: 99px; background: var(--btn); color: var(--btnTx); font-weight: 800; }
+</style>

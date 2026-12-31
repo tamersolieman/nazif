@@ -3,39 +3,36 @@
 </script>
 
 <script lang="ts">
+  import Icon from './Icon.svelte'
+  import type { Kind } from './art'
   import { t, type Key } from './prefs.svelte'
   let { onopen }: { onopen: (tool: Tool) => void } = $props()
   let query = $state('')
   const tools: Tool[] = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar']
+  const icons: Record<Tool, Kind> = { ai: 'cleanup', leftovers: 'apps', duplicates: 'files', permissions: 'privacy', snapshots: 'history', screen: 'home', updates: 'performance', menubar: 'tools' }
   const shown = $derived(tools.filter((id) => (t(`tool.${id}` as Key) + t(`tool.${id}.detail` as Key)).toLowerCase().includes(query.trim().toLowerCase())))
 </script>
 
-<div class="page">
-  <header>
-    <div><h1>{t('tools.title')}</h1><p>{t('tools.lead')}</p></div>
-    <input type="search" bind:value={query} aria-label={t('tools.search')} placeholder={t('tools.search')} />
-  </header>
-  <div class="grid">
-    {#each shown as id}
-      <section>
-        <strong>{t(`tool.${id}` as Key)}</strong>
-        <p>{t(`tool.${id}.detail` as Key)}</p>
-        <button onclick={() => onopen(id)}>{t('tools.open')}</button>
-      </section>
-    {/each}
-  </div>
+<div class="head in">
+  <h1>{t('tools.lead')}</h1>
+  <input type="search" bind:value={query} aria-label={t('tools.search')} placeholder={t('tools.search')} />
+</div>
+<div class="grid">
+  {#each shown as id, i (id)}
+    <button class="card in" style="--i:{i}" onclick={() => onopen(id)}>
+      <span class="art"><Icon kind={icons[id]} /></span>
+      <strong>{t(`tool.${id}` as Key)}</strong>
+      <span class="sub">{t(`tool.${id}.detail` as Key)}</span>
+    </button>
+  {/each}
 </div>
 
 <style>
-  .page { position: absolute; top: 58px; bottom: 0; left: 56px; right: 56px; overflow: auto; padding-bottom: 24px; }
-  header { display: flex; align-items: flex-end; gap: 16px; padding: 22px 0 16px; }
-  header div { flex: 1; }
-  h1 { font-size: 40px; }
-  p { color: var(--tx2); }
-  input { width: 240px; min-height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: var(--card); color: var(--tx); font: inherit; }
-  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; }
-  section { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 160px; padding: 18px 0; border-top: 1px solid var(--line); }
-  strong { font-size: 17px; }
-  section p { font-size: 13px; color: var(--tx3); }
-  button { margin-top: auto; min-height: 40px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 800; }
+  input { width: 260px; height: 36px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--edge); background: var(--glass); }
+  input::placeholder { color: var(--tx3); }
+  .grid { position: absolute; left: 56px; right: 56px; top: 104px; bottom: 34px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 16px; }
+  .card { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; padding: 18px 20px; text-align: start; }
+  .art { position: absolute; inset-inline-end: -10px; top: -10px; width: 116px; height: 116px; animation: float 5s ease-in-out infinite alternate; }
+  strong { font-size: 19px; font-weight: 900; }
+  .sub { font-size: 13px; color: var(--tx2); }
 </style>

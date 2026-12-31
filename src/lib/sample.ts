@@ -50,3 +50,17 @@ export const system = {
   ],
   snapshots: () => ['2026-12-31-090000', '2026-12-30-210000', '2026-12-30-090000'],
 }
+
+export const history = () => {
+  const hour = 36e5
+  const row = (ago: number, path: string, bytes: number, mode: 'trash' | 'permanent', outcome: 'removed' | 'failed' | 'restored') =>
+    ({ time: Date.now() - ago * hour, path, bytes, mode, outcome, files: [`${path}/a`, `${path}/b`], trashed: mode === 'trash' ? '~/.Trash/x' : undefined })
+  return [
+    row(1, '/Users/you/Library/Caches/com.example.player', 2.4e9, 'trash', 'removed'),
+    row(2, '/Users/you/Downloads/setup.dmg', 640e6, 'trash', 'restored'),
+    row(26, '/Applications/Sketch.app', 1.6e9, 'trash', 'removed'),
+    row(27, '/Users/you/.Trash/old video.mov', 4.1e9, 'permanent', 'removed'),
+    row(28, '/Users/you/Library/Logs/example', 120e6, 'trash', 'failed'),
+    row(90, '/Users/you/Library/Developer/Xcode/DerivedData', 7.2e9, 'trash', 'removed'),
+  ]
+}

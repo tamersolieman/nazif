@@ -3,6 +3,8 @@
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
   import Footer from './Footer.svelte'
+  import Icon from './Icon.svelte'
+  import Review from './Review.svelte'
   import SelectAll from './SelectAll.svelte'
   import { deleteSnapshots, snapshots } from './backend'
   import { fill } from './scan.svelte'
@@ -37,13 +39,16 @@
     .format(new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +d.slice(11, 13), +d.slice(13, 15)))
 </script>
 
-<div class="sheet">
+<Review>
+  {#snippet side()}
+    <button class="pill back" onclick={onback}>{t('back')}</button>
+    <div class="cat current"><Icon kind="history" /><b>{t('snap.title')}</b></div>
+  {/snippet}
   <header>
     <div><h1>{t('snap.title')}</h1><p>{failed ? t('scan.failed') : t('snap.lead')}</p></div>
-    <button class="pill" onclick={onback}>{t('back')}</button>
     <button class="pill" disabled={busy} onclick={() => { deleted = null; load() }}>{t('scan.again')}</button>
   </header>
-  {#if deleted !== null}<p role="status">{fill('snap.done', { n: deleted })}</p>{/if}
+  {#if deleted !== null}<p class="note" role="status">{fill('snap.done', { n: deleted })}</p>{/if}
   <SelectAll count={dates?.length ?? 0} picked={chosen.length} onchange={(on) => (chosen = on ? [...(dates ?? [])] : [])} />
   <div class="scroll">
     {#if busy || !dates}
@@ -60,8 +65,12 @@
     {/if}
   </div>
   <Footer summary={fill('snap.selected', { n: chosen.length })} note={t('snap.note')} action={t('snap.delete')} disabled={busy || !chosen.length} onclick={() => (asking = true)} />
-</div>
+</Review>
 {#if asking}
   <Confirm title={fill('snap.ask', { n: chosen.length })} lines={[t('snap.note')]} danger={true} action={t('snap.delete')}
     oncancel={() => (asking = false)} onconfirm={() => { asking = false; remove() }} />
 {/if}
+
+<style>
+  .back { align-self: flex-start; margin-bottom: 4px; }
+</style>

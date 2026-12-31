@@ -1,9 +1,17 @@
 <script lang="ts">
+  import Celebrate from './Celebrate.svelte'
   import { fill, size, type Session } from './scan.svelte'
   import { t } from './prefs.svelte'
   let { session }: { session: Session } = $props()
+  const lead = $derived([
+    fill('done.moved', { size: size(session.result.moved) }),
+    session.result.skipped ? `${t('done.skipped')}: ${session.result.skipped}.` : '',
+    session.result.running ? t('uninstall.running') : '',
+  ].join(' '))
 </script>
 
-<p class="note" role="status">{fill('done.moved', { size: size(session.result.moved) })}
-  {#if session.result.skipped}· {t('done.skipped')}: {session.result.skipped}{/if}
-  {#if session.result.running}<br />{t('uninstall.running')}{/if}</p>
+<div class="scroll done"><Celebrate title={t('done.title')} {lead} /></div>
+
+<style>
+  .done { position: relative; }
+</style>
