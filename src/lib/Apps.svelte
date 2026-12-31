@@ -5,17 +5,19 @@
   import Footer from './Footer.svelte'
   import SelectAll from './SelectAll.svelte'
   import SkyScreen from './SkyScreen.svelte'
+  import Updates from './Updates.svelte'
+  import { updates } from './checker.svelte'
   import { fill, isolate, leftovers, size, total, uninstaller } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
 
-  type Tab = 'uninstaller' | 'leftovers'
+  type Tab = 'uninstaller' | 'leftovers' | 'updates'
   let { tab = $bindable(), onlog }: { tab: Tab; onlog: () => void } = $props()
   let asking = $state(false)
   let picked = $state(0)
   const session = $derived(tab === 'uninstaller' ? uninstaller : leftovers)
-  const started = $derived(uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')
+  const started = $derived(tab === 'updates' || uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')
   const busy = $derived(session.stage === 'scanning' || session.stage === 'working')
-  $effect(() => { const s = tab === 'uninstaller' ? uninstaller : leftovers; if (started && s.stage === 'idle' && !s.failed) s.scan() })
+  $effect(() => { const s = tab === 'uninstaller' ? uninstaller : leftovers; if (tab !== 'updates' && started && s.stage === 'idle' && !s.failed) s.scan() })
 
   const apps = $derived(uninstaller.items.filter((i) => i.rule === 'app'))
   const current = $derived(apps.find((a) => a.group === picked) ?? apps[0])
@@ -32,19 +34,26 @@
     {#snippet aside()}
       <div class="feature"><strong>{t('apps.uninstaller')}</strong><span>{t('apps.uninstaller.detail')}</span></div>
       <div class="feature"><strong>{t('apps.leftovers')}</strong><span>{t('apps.leftovers.detail')}</span></div>
+      <div class="feature"><strong>{t('apps.updates')}</strong><span>{t('apps.updates.detail')}</span></div>
     {/snippet}
   </SkyScreen>
 {:else}
   <div class="sheet">
     <header>
-      <div><h1>{t(`apps.${tab}`)}</h1><p>{session.failed ? t('scan.failed') : t(tab === 'uninstaller' ? 'uninstall.lead' : 'leftovers.lead')}</p></div>
-      {#if session.stage === 'done'}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
-      <button class="pill" disabled={busy} onclick={() => session.scan()}>{t('scan.again')}</button>
+      <div><h1>{t(`apps.${tab}`)}</h1><p>{tab !== 'updates' && session.failed ? t('scan.failed') : t(tab === 'uninstaller' ? 'uninstall.lead' : tab === 'leftovers' ? 'leftovers.lead' : 'updates.lead')}</p></div>
+      {#if tab === 'updates'}
+        <button class="pill" disabled={updates.busy} onclick={() => updates.check()}>{t('scan.again')}</button>
+      {:else}
+        {#if session.stage === 'done'}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
+        <button class="pill" disabled={busy} onclick={() => session.scan()}>{t('scan.again')}</button>
+      {/if}
     </header>
     <nav class="tabs" aria-label={t('tabs.label')}>
-      {#each ['uninstaller', 'leftovers'] as const as id}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(`apps.${id}`)}</button>{/each}
+      {#each ['uninstaller', 'leftovers', 'updates'] as const as id}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(`apps.${id}`)}</button>{/each}
     </nav>
-    {#if busy}
+    {#if tab === 'updates'}
+      <Updates />
+    {:else if busy}
       <div class="scroll"><p class="note" role="status">{t(session.stage === 'scanning' ? 'scan.doing' : 'working')}</p></div>
     {:else if session.stage === 'done'}
       <div class="scroll"><Done {session} /></div>
@@ -97,7 +106,9 @@
         {/each}
       </div>
     {/if}
-    {#if tab === 'uninstaller'}
+    {#if tab === 'updates'}
+      <!-- Updating is done row by row. -->
+    {:else if tab === 'uninstaller'}
       <Footer summary={current && session.stage === 'review' ? `${isolate(current.label)} · ${isolate(size(total(chosen)))}` : ''} note={t('uninstall.note')} action={t('uninstall.action')}
         disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />
     {:else}

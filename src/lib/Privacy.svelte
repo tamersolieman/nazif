@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import SkyScreen from './SkyScreen.svelte'
+  import Traces from './Traces.svelte'
   import { appPermissions, openPane, type Permission } from './backend'
   import { t, type Key } from './prefs.svelte'
 
-  let { started = $bindable() }: { started: boolean } = $props()
+  let { started = $bindable(), tab = $bindable() }: { started: boolean; tab: 'permissions' | 'items' } = $props()
   let list = $state<Permission[] | null>(null)
   let failed = $state(false)
   const hidden = ['camera', 'microphone', 'location', 'folders']
@@ -22,14 +23,24 @@
 {#if !started}
   <SkyScreen title={t('privacy.title')} lead={t('privacy.lead')}>
     {#snippet actions()}<button class="btn" onclick={start}>{t('scan.start')}</button>{/snippet}
-    {#snippet aside()}<div class="feature"><strong>{t('privacy.feature')}</strong><span>{t('privacy.feature.detail')}</span></div>{/snippet}
+    {#snippet aside()}
+      <div class="feature"><strong>{t('privacy.feature')}</strong><span>{t('privacy.feature.detail')}</span></div>
+      <div class="feature"><strong>{t('privacy.items')}</strong><span>{t('privacy.items.detail')}</span></div>
+    {/snippet}
   </SkyScreen>
 {:else}
   <div class="sheet">
     <header>
-      <div><h1>{t('perm.list.title')}</h1><p>{t('perm.list.lead')}</p></div>
-      <button class="pill" disabled={!list && !failed} onclick={load}>{t('scan.again')}</button>
+      <div><h1>{t(tab === 'items' ? 'privacy.items' : 'perm.list.title')}</h1><p>{t(tab === 'items' ? 'traces.lead' : 'perm.list.lead')}</p></div>
+      {#if tab === 'permissions'}<button class="pill" disabled={!list && !failed} onclick={load}>{t('scan.again')}</button>{/if}
     </header>
+    <nav class="tabs" aria-label={t('tabs.label')}>
+      <button aria-pressed={tab === 'permissions'} onclick={() => (tab = 'permissions')}>{t('privacy.feature')}</button>
+      <button aria-pressed={tab === 'items'} onclick={() => (tab = 'items')}>{t('privacy.items')}</button>
+    </nav>
+    {#if tab === 'items'}
+      <Traces />
+    {:else}
     <div class="scroll">
       {#if failed}
         <p class="note" role="alert">{t('perm.failed')}</p>
@@ -51,6 +62,7 @@
       <span>{t('perm.hidden')}</span>
       {#each hidden as service}<button class="pill" onclick={() => openPane(service)}>{name(service)}</button>{/each}
     </footer>
+    {/if}
   </div>
 {/if}
 

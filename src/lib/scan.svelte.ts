@@ -2,7 +2,7 @@ import { removeItems, scanArea, type Found, type Pick } from './backend'
 import { prefs, t, type Key } from './prefs.svelte'
 
 export const junkAreas = ['junk', 'ai', 'mail', 'trash'] as const
-export type Area = (typeof junkAreas)[number] | 'downloads' | 'large' | 'dupes' | 'apps' | 'leftovers'
+export type Area = (typeof junkAreas)[number] | 'downloads' | 'large' | 'dupes' | 'similar' | 'apps' | 'leftovers'
 export type Item = Found & { area: Area }
 
 export const size = (bytes: number) => {
@@ -82,13 +82,14 @@ export const cleanup = new Session(junkAreas)
 export const downloads = new Session(['downloads'])
 export const large = new Session(['large'])
 export const dupes = new Session(['dupes'])
+export const similar = new Session(['similar'])
 export const uninstaller = new Session(['apps'])
 export const leftovers = new Session(['leftovers'])
 
-/** Ticks every extra copy and leaves one in each set, or clears them all. */
+/** Ticks all but one in each set of duplicates or alike photos, or clears them all. */
 export function selectDuplicates(groups: Item[][], on: boolean) {
   for (const group of groups) {
-    const keep = group.find((i) => !i.selected && i.note === 'kept') ?? group.find((i) => !i.selected) ?? group[0]
+    const keep = group.find((i) => !i.selected && i.note) ?? group.find((i) => !i.selected) ?? group[0]
     for (const i of group) i.selected = on && i !== keep
   }
 }

@@ -15,9 +15,6 @@
     {#each pages as p}
       <button aria-current={page === p ? 'page' : undefined} onclick={() => (page = p)}>{t(`nav.${p}`)}</button>
     {/each}
-    <button class="icon" aria-label={t('nav.assistant')} aria-current={page === 'assistant' ? 'page' : undefined} onclick={() => (page = 'assistant')}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
-    </button>
     <button class="icon" aria-label={t('nav.settings')} aria-current={page === 'settings' ? 'page' : undefined} onclick={() => (page = 'settings')}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></svg>
     </button>

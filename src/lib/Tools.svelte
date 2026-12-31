@@ -1,13 +1,12 @@
 <script module lang="ts">
-  export type Tool = 'ai' | 'leftovers' | 'duplicates' | 'permissions' | 'snapshots'
+  export type Tool = 'ai' | 'leftovers' | 'duplicates' | 'permissions' | 'snapshots' | 'screen' | 'updates' | 'menubar'
 </script>
 
 <script lang="ts">
   import { t, type Key } from './prefs.svelte'
   let { onopen }: { onopen: (tool: Tool) => void } = $props()
   let query = $state('')
-  const open: string[] = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots']
-  const tools = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar', 'assistant']
+  const tools: Tool[] = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar']
   const shown = $derived(tools.filter((id) => (t(`tool.${id}` as Key) + t(`tool.${id}.detail` as Key)).toLowerCase().includes(query.trim().toLowerCase())))
 </script>
 
@@ -21,7 +20,7 @@
       <section>
         <strong>{t(`tool.${id}` as Key)}</strong>
         <p>{t(`tool.${id}.detail` as Key)}</p>
-        {#if open.includes(id)}<button onclick={() => onopen(id as Tool)}>{t('tools.open')}</button>{:else}<em>{t('tools.later')}</em>{/if}
+        <button onclick={() => onopen(id)}>{t('tools.open')}</button>
       </section>
     {/each}
   </div>
@@ -39,5 +38,4 @@
   strong { font-size: 17px; }
   section p { font-size: 13px; color: var(--tx3); }
   button { margin-top: auto; min-height: 40px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 800; }
-  em { margin-top: auto; font-style: normal; font-size: 12px; font-weight: 800; color: var(--am); }
 </style>

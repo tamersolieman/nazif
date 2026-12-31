@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { hasFullDiskAccess, openFullDiskAccessSettings } from './lib/backend'
+  import { listen } from '@tauri-apps/api/event'
+  import { isTauri } from '@tauri-apps/api/core'
+  import { hasFullDiskAccess, openFullDiskAccessSettings, setMenuBar } from './lib/backend'
   import { apply, prefs, t } from './lib/prefs.svelte'
   import type { Page } from './lib/pages'
   import Choices from './lib/Choices.svelte'
@@ -13,6 +15,8 @@
   import Performance from './lib/Performance.svelte'
   import Privacy from './lib/Privacy.svelte'
   import Snapshots from './lib/Snapshots.svelte'
+  import ScreenClean from './lib/ScreenClean.svelte'
+  import { smart } from './lib/smart.svelte'
   import { cleanup, leftovers, uninstaller, type Area } from './lib/scan.svelte'
   import { space } from './lib/lens.svelte'
   import Settings from './lib/Settings.svelte'
@@ -23,8 +27,10 @@
   let page = $state<Page>('home')
   let access = $state(false)
   let focus = $state<Area>('junk')
-  let filesTab = $state<'downloads' | 'large' | 'dupes'>('downloads')
-  let appsTab = $state<'uninstaller' | 'leftovers'>('uninstaller')
+  let filesTab = $state<'downloads' | 'large' | 'dupes' | 'similar'>('downloads')
+  let appsTab = $state<'uninstaller' | 'leftovers' | 'updates'>('uninstaller')
+  let privacyTab = $state<'permissions' | 'items'>('permissions')
+  let wiping = $state(false)
   let perfTab = $state<'tasks' | 'startup'>('tasks')
   let perfStarted = $state(false)
   let privacyStarted = $state(false)
@@ -32,13 +38,16 @@
   const sheet = $derived(
     (page === 'performance' && perfStarted) || (page === 'privacy' && privacyStarted) ||
     page === 'settings' || page === 'files' || page === 'tools' || (page === 'cleanup' && cleanup.stage === 'review') ||
-    (page === 'space' && space.view !== null) || (page === 'apps' && (uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')),
+    (page === 'space' && space.view !== null) || (page === 'apps' && (appsTab === 'updates' || uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')),
   )
   const onSky = $derived(!sheet)
 
   function openTool(tool: Tool) {
     if (tool === 'snapshots') { snapshotsOpen = true; return }
-    if (tool === 'permissions') { privacyStarted = true; page = 'privacy'; return }
+    if (tool === 'permissions') { privacyTab = 'permissions'; privacyStarted = true; page = 'privacy'; return }
+    if (tool === 'screen') { wiping = true; return }
+    if (tool === 'updates') { appsTab = 'updates'; page = 'apps'; return }
+    if (tool === 'menubar') { page = 'settings'; return }
     if (tool === 'ai') return openCleanup('ai')
     if (tool === 'duplicates') { filesTab = 'dupes'; page = 'files' }
     else { appsTab = 'leftovers'; page = 'apps'; if (leftovers.stage === 'idle') leftovers.scan() }
@@ -54,6 +63,14 @@
 
   apply()
 
+  // The menu bar item, in the interface's language.
+  $effect(() => {
+    const labels = prefs.menubar
+      ? { disk: t('menu.disk'), memory: t('menu.memory'), trash: t('menu.trash'), smart: t('menu.smart'), open: t('menu.open'), quit: t('menu.quit') }
+      : null
+    setMenuBar(labels).catch(() => {})
+  })
+
   function finish() {
     prefs.onboarded = true
     apply()
@@ -67,10 +84,11 @@
       if (access && step === 'permission') finish()
     }
     check()
+    const stop = isTauri() ? listen('smart', () => { if (step === 'app') { wiping = false; page = 'home'; smart.scan() } }) : null
     // Only poll while waiting for the permission; otherwise a focus check is enough.
     const timer = setInterval(() => { if (step === 'permission') check() }, 2000)
     window.addEventListener('focus', check)
-    return () => { clearInterval(timer); window.removeEventListener('focus', check) }
+    return () => { clearInterval(timer); window.removeEventListener('focus', check); stop?.then((off) => off()) }
   })
 </script>
 
@@ -99,11 +117,11 @@
     {#if page === 'home'}
       <Home {access} onaccess={() => (step = 'permission')} oncleanup={() => (page = 'cleanup')}
         onstartup={() => { perfTab = 'startup'; perfStarted = true; page = 'performance' }}
-        onprivacy={() => { privacyStarted = true; page = 'privacy' }} />
+        onprivacy={() => { privacyTab = 'permissions'; privacyStarted = true; page = 'privacy' }} />
     {:else if page === 'performance'}
       <Performance bind:tab={perfTab} bind:started={perfStarted} />
     {:else if page === 'privacy'}
-      <Privacy bind:started={privacyStarted} />
+      <Privacy bind:started={privacyStarted} bind:tab={privacyTab} />
     {:else if page === 'tools' && snapshotsOpen}
       <Snapshots onback={() => (snapshotsOpen = false)} />
     {:else if page === 'cleanup'}
@@ -122,6 +140,7 @@
       <SkyScreen title={t('soon.title')} lead={t('soon.lead')} />
     {/if}
     <TopBar bind:page {onSky} />
+    {#if wiping}<ScreenClean onexit={() => (wiping = false)} />{/if}
   {/if}
 </main>
 

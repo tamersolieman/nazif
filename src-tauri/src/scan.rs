@@ -2,13 +2,13 @@
 //! inside it may be offered. Removal is done elsewhere, by `safe_delete`.
 
 use crate::safe_delete::{self, Guard, Mode, Plan};
-use crate::{apps, files};
+use crate::{apps, files, images};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub const AREAS: [&str; 9] = ["junk", "ai", "mail", "trash", "downloads", "large", "dupes", "apps", "leftovers"];
+pub const AREAS: [&str; 10] = ["junk", "ai", "mail", "trash", "downloads", "large", "dupes", "similar", "apps", "leftovers"];
 
 struct Rule {
     id: &'static str,
@@ -208,6 +208,7 @@ pub fn scan(area: &str, home: &Path, temp: &Path) -> Scan {
     match area {
         "large" => return files::large(home),
         "dupes" => return files::duplicates(home),
+        "similar" => return images::similar(home),
         "apps" => return apps::apps(home),
         "leftovers" => return apps::leftovers(home, &apps::installed_ids(home)),
         _ => {}
@@ -312,7 +313,7 @@ pub mod tests {
         f.file(".Trash/old.mov", 1);
         let s = scan("trash", &f.0, &f.0.join("tmp"));
         let (plan, i) = s.locate(0).unwrap();
-        let none = |_: &Path| -> std::io::Result<()> { panic!("not the Trash") };
+        let none = |_: &Path| -> std::io::Result<Option<PathBuf>> { panic!("not the Trash") };
         let done = safe_delete::remove(&Guard::new(&f.0), plan, &[i], mode("trash"), &f.0.join("log"), &none);
         assert_eq!(done[0].1, safe_delete::Outcome::Removed);
         assert!(!f.0.join(".Trash/old.mov").exists() && f.0.join(".Trash").exists());

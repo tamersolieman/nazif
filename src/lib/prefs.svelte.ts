@@ -12,6 +12,7 @@ export const prefs = $state({
   lang: (localStorage.getItem('lang') ?? (navigator.language.startsWith('ar') ? 'ar' : 'en')) as Lang,
   look: (localStorage.getItem('look') ?? 'system') as Look,
   onboarded: localStorage.getItem('onboarded') === '1',
+  menubar: localStorage.getItem('menubar') === '1',
 })
 
 export const t = (key: Key) => messages[prefs.lang][key]
@@ -24,5 +25,6 @@ export function apply() {
   localStorage.setItem('lang', prefs.lang)
   localStorage.setItem('look', prefs.look)
   localStorage.setItem('onboarded', prefs.onboarded ? '1' : '0')
+  localStorage.setItem('menubar', prefs.menubar ? '1' : '0')
 }
 systemDark.addEventListener('change', apply)

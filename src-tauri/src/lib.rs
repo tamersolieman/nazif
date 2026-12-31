@@ -1,5 +1,9 @@
 pub mod apps;
 pub mod files;
+pub mod images;
+pub mod privacy;
+pub mod tray;
+pub mod updates;
 pub mod lens;
 pub mod safe_delete;
 pub mod scan;
@@ -63,7 +67,7 @@ fn json(found: &[scan::Found]) -> Vec<serde_json::Value> {
 }
 
 /// Total and used bytes of the disk the home folder is on.
-fn disk(home: &std::path::Path) -> (u64, u64) {
+pub(crate) fn disk(home: &std::path::Path) -> (u64, u64) {
     let out = std::process::Command::new("/bin/df").args(["-k"]).arg(home).output().ok();
     let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     let cols: Vec<u64> = text.lines().nth(1).unwrap_or("").split_whitespace().filter_map(|c| c.parse().ok()).collect();
@@ -230,7 +234,7 @@ fn allowed(area: &str, scan: &scan::Scan, mut ids: Vec<u32>) -> Vec<u32> {
                 ids.clear();
             }
         }
-        "dupes" => {
+        "dupes" | "similar" => {
             for g in scan.found.iter().map(|f| f.group).collect::<HashSet<_>>() {
                 let survives = scan.found.iter().any(|f| {
                     f.group == g && !ids.contains(&f.id) && scan.locate(f.id).is_some_and(|(plan, i)| plan.items[i].path.is_file())
@@ -304,6 +308,124 @@ async fn run_maintenance(task: String) -> Result<&'static str, String> {
     background(move || system::maintain(&task)).await
 }
 
+#[derive(serde::Serialize)]
+struct Privacy {
+    traces: Vec<privacy::Trace>,
+    wifi: usize,
+}
+
+#[tauri::command]
+async fn privacy_traces(app: tauri::AppHandle) -> Result<Privacy, String> {
+    let home = home()?;
+    background(move || {
+        let (traces, groups) = privacy::scan(&home);
+        *app.state::<privacy::Listed>().0.lock().map_err(|e| e.to_string())? = groups;
+        Ok(Privacy { traces, wifi: privacy::wifi_networks() })
+    })
+    .await
+}
+
+/// Permanent. Returns how many of the chosen entries were fully cleared.
+#[tauri::command]
+async fn clear_traces(app: tauri::AppHandle, ids: Vec<usize>, permanent_confirmed: bool) -> Result<usize, String> {
+    if !permanent_confirmed {
+        return Err("permanent removal needs confirmation".into());
+    }
+    let home = home()?;
+    let log = log_path(&app)?;
+    background(move || {
+        let guard = Guard::new(&home);
+        // Taken out, so one list is cleared once.
+        let groups = std::mem::take(&mut *app.state::<privacy::Listed>().0.lock().map_err(|e| e.to_string())?);
+        let mut cleared = 0;
+        for (id, group) in groups.iter().enumerate() {
+            if !ids.contains(&id) || group.process.is_some_and(privacy::running) {
+                continue;
+            }
+            let all: Vec<usize> = (0..group.plan.items.len()).filter(|&i| group.plan.items[i].blocked.is_none()).collect();
+            let done = safe_delete::remove(&guard, &group.plan, &all, safe_delete::Mode::Permanent, &log, &safe_delete::move_to_trash);
+            cleared += usize::from(done.iter().all(|(_, o)| *o == safe_delete::Outcome::Removed));
+        }
+        Ok(cleared)
+    })
+    .await
+}
+
+/// A small picture of an item of the last scan, as a data URL.
+#[tauri::command]
+async fn thumbnail(app: tauri::AppHandle, id: u32) -> Result<String, String> {
+    background(move || {
+        let path = {
+            let scans = app.state::<Scans>();
+            let scans = scans.0.lock().map_err(|e| e.to_string())?;
+            let (plan, i) = scans.get("similar").and_then(|s| s.locate(id)).ok_or("unknown picture")?;
+            plan.items[i].path.clone()
+        };
+        let bytes = images::preview(&path).ok_or("no preview")?;
+        use base64::Engine as _;
+        Ok(format!("data:image/bmp;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn check_updates(app: tauri::AppHandle) -> Result<updates::Updates, String> {
+    let home = home()?;
+    background(move || {
+        let (found, targets) = updates::check(&home);
+        *app.state::<updates::Listed>().0.lock().map_err(|e| e.to_string())? = targets;
+        Ok(found)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn update_app(app: tauri::AppHandle, id: usize) -> Result<(), String> {
+    background(move || {
+        let state = app.state::<updates::Listed>();
+        let targets = state.0.lock().map_err(|e| e.to_string())?;
+        updates::update(targets.get(id).ok_or("unknown app")?)
+    })
+    .await
+}
+
+#[tauri::command]
+fn set_menu_bar(app: tauri::AppHandle, labels: Option<tray::Labels>) -> Result<(), String> {
+    tray::set(&app, labels).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn restore_item(app: tauri::AppHandle, time: u64, path: std::path::PathBuf) -> Result<(), String> {
+    let home = home()?;
+    let log = log_path(&app)?;
+    background(move || safe_delete::restore(&home, &log, time, &path).map_err(|e| e.to_string())).await
+}
+
+/// Saves the log to Downloads as a spreadsheet file and shows it.
+#[tauri::command]
+async fn export_log(app: tauri::AppHandle) -> Result<(), String> {
+    let home = home()?;
+    let log = log_path(&app)?;
+    background(move || {
+        let rows = safe_delete::read_log(&log, usize::MAX).map_err(|e| e.to_string())?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let file = home.join(format!("Downloads/nazif-removal-log-{stamp}.csv"));
+        std::fs::write(&file, csv(&rows)).map_err(|e| e.to_string())?;
+        std::process::Command::new("/usr/bin/open").arg("-R").arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+fn csv(rows: &[safe_delete::LogEntry]) -> String {
+    let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    let mut out = String::from("time_ms,path,bytes,mode,outcome\n");
+    for r in rows {
+        let mode = if r.mode == safe_delete::Mode::Trash { "trash" } else { "permanent" };
+        out += &format!("{},{},{},{mode},{}\n", r.time, quote(&r.path.to_string_lossy()), r.bytes, r.outcome);
+    }
+    out
+}
+
 #[tauri::command]
 fn removal_log(app: tauri::AppHandle) -> Result<Vec<LogEntry>, String> {
     safe_delete::read_log(&log_path(&app)?, 500).map_err(|e| e.to_string())
@@ -314,10 +436,28 @@ pub fn run() {
         .manage(Scans::default())
         .manage(Lens::default())
         .manage(system::Listed::default())
+        .manage(privacy::Listed::default())
+        .manage(updates::Listed::default())
+        .manage(tray::State::default())
+        // With the menu bar item on, closing the window only hides it.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<tray::State>().labels.lock().is_ok_and(|l| l.is_some()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, lens_view, reveal, removal_log,
-            startup_items, set_startup_item, app_permissions, open_privacy_pane, snapshots, delete_snapshots, run_maintenance])
-        .run(tauri::generate_context!())
-        .expect("error while running Nazif");
+            startup_items, set_startup_item, app_permissions, open_privacy_pane, snapshots, delete_snapshots, run_maintenance,
+            privacy_traces, clear_traces, thumbnail, check_updates, update_app, set_menu_bar, restore_item, export_log])
+        .build(tauri::generate_context!())
+        .expect("error while running Nazif")
+        .run(|app, event| {
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show_window(app);
+            }
+        });
 }
 
 #[cfg(test)]

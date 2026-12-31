@@ -13,7 +13,7 @@ const LARGE: u64 = 100_000_000;
 const DUPLICATE_MIN: u64 = 1_000_000;
 
 /// Home folders that hold the person's own files.
-fn roots(home: &Path) -> Vec<PathBuf> {
+pub fn roots(home: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(home)
         .into_iter()
         .flatten()

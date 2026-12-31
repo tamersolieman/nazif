@@ -257,6 +257,9 @@ pub fn pane(id: &str) -> Option<String> {
         ("location", "Privacy_LocationServices"),
         ("folders", "Privacy_FilesAndFolders"),
     ];
+    if id == "wifi" {
+        return Some("x-apple.systempreferences:com.apple.wifi-settings-extension".into());
+    }
     if id == "login" {
         return Some("x-apple.systempreferences:com.apple.LoginItems-Settings.extension".into());
     }

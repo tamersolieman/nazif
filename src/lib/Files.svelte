@@ -4,14 +4,15 @@
   import Done from './Done.svelte'
   import Footer from './Footer.svelte'
   import SelectAll from './SelectAll.svelte'
-  import { downloads, dupes, fill, large, selectDuplicates, size, total, type Item } from './scan.svelte'
+  import Thumb from './Thumb.svelte'
+  import { downloads, dupes, fill, large, selectDuplicates, similar, size, total, type Item } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
 
-  type Tab = 'downloads' | 'large' | 'dupes'
+  type Tab = 'downloads' | 'large' | 'dupes' | 'similar'
   let { tab = $bindable(), onlog }: { tab: Tab; onlog: () => void } = $props()
   let asking = $state(false)
-  const tabs: Tab[] = ['downloads', 'large', 'dupes']
-  const sessions = { downloads, large, dupes }
+  const tabs: Tab[] = ['downloads', 'large', 'dupes', 'similar']
+  const sessions = { downloads, large, dupes, similar }
   const session = $derived(sessions[tab])
   const busy = $derived(session.stage === 'scanning' || session.stage === 'working')
   const chosen = $derived(session.chosen)
@@ -29,18 +30,19 @@
   const shown = $derived(large.items.filter((i) => i.selected ||
     ((!over || i.bytes >= 500e6) && (!stale || i.days >= 182) && (!kind || kinds[kind].test(i.name)))))
 
-  const groups = $derived([...new Set(dupes.items.map((i) => i.group))].map((g) => dupes.items.filter((i) => i.group === g)))
+  const grouped = $derived(tab === 'dupes' || tab === 'similar')
+  const groups = $derived([...new Set(session.items.map((i) => i.group))].map((g) => session.items.filter((i) => i.group === g)))
   const lastKept = (item: Item, group: Item[]) => !item.selected && group.filter((i) => !i.selected).length === 1
   // The rows on screen. In Duplicates one copy of each set is not tickable.
   const rows = $derived(tab === 'large' ? shown : session.items)
-  const tickable = $derived(tab === 'dupes' ? dupes.items.length - groups.length : rows.length)
+  const tickable = $derived(grouped ? session.items.length - groups.length : rows.length)
   function selectAll(on: boolean) {
-    if (tab === 'dupes') selectDuplicates(groups, on)
+    if (grouped) selectDuplicates(groups, on)
     else for (const i of rows) i.selected = on
   }
   const folder = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
-  const heading = { downloads: 'downloads.title', large: 'large.title', dupes: 'dupes.title' } as const
-  const lead = { downloads: 'downloads.lead', large: 'large.lead', dupes: 'dupes.lead' } as const
+  const heading = { downloads: 'downloads.title', large: 'large.title', dupes: 'dupes.title', similar: 'similar.title' } as const
+  const lead = { downloads: 'downloads.lead', large: 'large.lead', dupes: 'dupes.lead', similar: 'similar.lead' } as const
 </script>
 
 <div class="sheet">
@@ -69,6 +71,25 @@
       <p class="note" role="status">{t(session.stage === 'scanning' ? 'scan.doing' : 'working')}</p>
     {:else if session.stage === 'done'}
       <Done {session} />
+    {:else if tab === 'similar'}
+      {#each groups as group (group[0].group)}
+        <div class="group"><strong>{fill('similar.group', { n: group.length })}</strong></div>
+        <div class="photos">
+          {#each group as item (item.id)}
+            <figure>
+              <Thumb id={item.id} />
+              <figcaption>
+                <Check on={item.selected} label={item.path} onchange={(on) => { if (!on || !lastKept(item, group)) item.selected = on }} />
+                <span dir="ltr" title={item.path}>{item.name}</span>
+                {#if item.note === 'best'}<em class="chip ok">{t('similar.best')}</em>{/if}
+                <b dir="ltr">{size(item.bytes)}</b>
+              </figcaption>
+            </figure>
+          {/each}
+        </div>
+      {:else}
+        <p class="note">{t('review.empty')}</p>
+      {/each}
     {:else if tab === 'dupes'}
       {#each groups as group (group[0].group)}
         <div class="group"><strong><bdi>{group[0].name}</bdi></strong><span>{fill('dupes.group', { n: group.length, size: size(group[0].bytes) })}</span></div>
@@ -97,7 +118,7 @@
       {/each}
     {/if}
   </div>
-  <Footer summary={fill('review.selected', { total: size(total(chosen)) })} note={tab === 'dupes' ? fill('dupes.note', { n: chosen.length }) : t('files.note')}
+  <Footer summary={fill('review.selected', { total: size(total(chosen)) })} note={tab === 'dupes' ? fill('dupes.note', { n: chosen.length }) : t(tab === 'similar' ? 'similar.note' : 'files.note')}
     action={t('confirm.move')} disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />
 </div>
 {#if asking}
@@ -112,5 +133,11 @@
   .group { display: flex; align-items: center; gap: 12px; padding: 18px 0 6px; border-bottom: 1px solid var(--line2); }
   .group strong { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .group span { font-size: 13px; color: var(--tx2); }
+  .photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 12px 0; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  figcaption { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 12px; }
+  figcaption span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  figcaption b { font-weight: 500; color: var(--tx2); }
+  figcaption em { font-style: normal; }
   .item strong[dir='ltr'] { font-size: 13px; text-align: left; }
 </style>

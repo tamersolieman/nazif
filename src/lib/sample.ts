@@ -12,6 +12,7 @@ export const sample = (area: string): Found[] =>
     downloads: [item(0, 'downloads', 'Figma-124.dmg', '~/Downloads/Figma-124.dmg', 0.21, true, 120), item(1, 'downloads', 'webinar.mp4', '~/Downloads/webinar.mp4', 1.7, false, 270)],
     large: [item(0, 'large', 'Ubuntu-24.04.iso', '~/Documents/VMs/Ubuntu-24.04.iso', 5.8, false, 300), item(1, 'large', 'conference-4k.mov', '~/Movies/conference-4k.mov', 4.1, false, 250), item(2, 'large', 'dataset.csv', '~/Documents/Data/dataset.csv', 0.82, false, 20)],
     dupes: [item(0, 'dupes', 'Brand-guide.pdf', '~/Documents/Brand/Brand-guide.pdf', 0.048, false, 40, 0, 'kept'), item(1, 'dupes', 'Brand-guide.pdf', '~/Downloads/Brand-guide.pdf', 0.048, true), item(2, 'dupes', 'Brand-guide (1).pdf', '~/Desktop/Brand-guide (1).pdf', 0.048, true), item(3, 'dupes', 'IMG_4021.MOV', '~/Movies/IMG_4021.MOV', 1.1, false, 40, 1, 'kept'), item(4, 'dupes', 'IMG_4021.MOV', '~/Downloads/IMG_4021.MOV', 1.1, true, 40, 1)],
+    similar: [item(0, 'similar', 'IMG_1.jpg', '~/Pictures/IMG_1.jpg', 0.0031, false, 40, 0, 'best'), item(1, 'similar', 'IMG_2.jpg', '~/Pictures/IMG_2.jpg', 0.003, false), item(2, 'similar', 'IMG_3.jpg', '~/Pictures/IMG_3.jpg', 0.0029, false), item(3, 'similar', 'IMG_7.jpg', '~/Desktop/IMG_7.jpg', 0.004, false, 40, 1, 'best'), item(4, 'similar', 'IMG_8.jpg', '~/Desktop/IMG_8.jpg', 0.0038, false, 40, 1)],
     apps: [item(0, 'app', 'Sketch.app', '/Applications/Sketch.app', 0.18, true, 210, 0, '', 'Sketch'), item(1, 'support', 'com.bohemiancoding.sketch3', '~/Library/Application Support/com.bohemiancoding.sketch3', 1.4, true, 210, 0, '', 'Sketch'), item(2, 'caches', 'Sketch', '~/Library/Caches/Sketch', 0.31, false, 210, 0, 'name', 'Sketch'), item(3, 'app', 'Zoom.app', '/Applications/zoom.us.app', 0.31, true, 3, 1, '', 'Zoom')],
     leftovers: [item(0, 'leftovers', 'com.skype.skype', '~/Library/Containers/com.skype.skype', 0.39, false, 300, 0, '', 'com.skype.skype'), item(1, 'leftovers', 'com.example.helper', '~/Library/Caches/com.example.helper', 0.095, false, 90, 0, 'unsure', 'com.example.helper')],
   })[area] ?? []
@@ -23,6 +24,17 @@ export const lens = (action: string, index: number) => {
 }
 
 export const system = {
+  traces: () => ({ wifi: 23, traces: [
+    { id: 0, source: 'Safari', kind: 'history', bytes: 4.2e7, open: false },
+    { id: 1, source: 'Safari', kind: 'cookies', bytes: 1.1e6, open: false },
+    { id: 2, source: 'Google Chrome', kind: 'history', bytes: 9.5e7, open: true },
+    { id: 3, source: 'recent', kind: 'items', bytes: 2.4e5, open: false },
+  ] }),
+  thumbnail: (id: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="220" height="150"><rect width="220" height="150" fill="${id < 3 ? '#7fbfe0' : '#cfe6f5'}"/><circle cx="160" cy="40" r="16" fill="#d99a3e"/><path d="M0 150L70 70L120 120L160 90L220 150Z" fill="#235a7d"/></svg>`)}`,
+  updates: () => ({ brew: true, store: 6, found: [
+    { id: 0, name: 'visual-studio-code', from: '1.95', to: '1.97', by: 'brew' as const },
+    { id: 1, name: 'Rectangle', from: '0.82', to: '0.85', by: 'feed' as const },
+  ] }),
   startup: () => ({
     login: [{ name: 'Dropbox' }, { name: 'Raycast' }],
     background: [

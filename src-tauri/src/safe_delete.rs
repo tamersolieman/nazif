@@ -41,7 +41,12 @@ pub enum Policy {
     App,
     /// Leftovers of removed apps: their preference file.
     Leftover,
+    /// Clearing browsing traces: Safari's history file, nothing else in its folder.
+    Privacy,
 }
+
+/// The only files Nazif takes from Safari's folder.
+pub const SAFARI_HISTORY: &[&str] = &["History.db", "History.db-wal", "History.db-shm"];
 
 /// These folders stay, but things inside them may be removed.
 const KEPT: &[&str] = &[
@@ -94,6 +99,12 @@ impl Guard {
         let has_extension = |e: &str| k.extension().is_some_and(|x| x == e);
         match policy {
             Policy::Rule => {}
+            Policy::Privacy => {
+                let history = SAFARI_HISTORY.iter().any(|n| parent_is("~/Library/Safari") && k.file_name().is_some_and(|f| f.eq_ignore_ascii_case(n)));
+                if history && meta.is_file() {
+                    sealed = false;
+                }
+            }
             Policy::Personal => {
                 if real.parent().is_some_and(|p| p.ancestors().any(is_package)) {
                     return Err(Blocked::Protected);
@@ -235,6 +246,9 @@ pub struct LogEntry {
     pub outcome: String,
     #[serde(default)]
     pub files: Vec<PathBuf>,
+    /// Where macOS put it in the Trash, so it can be put back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed: Option<PathBuf>,
 }
 
 fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
@@ -249,7 +263,7 @@ fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
 /// Records a removal done by macOS itself, such as a Time Machine snapshot.
 pub fn record(log: &Path, name: &str, outcome: &str) -> io::Result<()> {
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new() })
+    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new(), trashed: None })
 }
 
 /// Newest first, one row per removal: the latest outcome, with the file list
@@ -264,7 +278,11 @@ pub fn read_log(log: &Path, limit: usize) -> io::Result<Vec<LogEntry>> {
     let mut at = std::collections::HashMap::new();
     for entry in text.lines().filter_map(|l| serde_json::from_str::<LogEntry>(l).ok()) {
         match at.get(&(entry.time, entry.path.clone())) {
-            Some(&i) => rows[i as usize].outcome = entry.outcome,
+            Some(&i) => {
+                let row: &mut LogEntry = &mut rows[i as usize];
+                row.outcome = entry.outcome;
+                row.trashed = entry.trashed.or(row.trashed.take());
+            }
             None => {
                 at.insert((entry.time, entry.path.clone()), rows.len());
                 rows.push(entry);
@@ -279,13 +297,37 @@ pub fn read_log(log: &Path, limit: usize) -> io::Result<Vec<LogEntry>> {
     Ok(rows)
 }
 
-pub fn move_to_trash(path: &Path) -> io::Result<()> {
+/// Puts a removed item back where it was. Both places come from Nazif's own log.
+pub fn restore(home: &Path, log: &Path, time: u64, path: &Path) -> io::Result<()> {
+    let entry = read_log(log, usize::MAX)?
+        .into_iter()
+        .find(|e| e.time == time && e.path == path && e.outcome == "removed")
+        .ok_or_else(|| io::Error::other("not in the log"))?;
+    let trashed = entry.trashed.ok_or_else(|| io::Error::other("not in the Trash"))?;
+    let in_trash = trashed.components().any(|c| c.as_os_str() == ".Trash" || c.as_os_str() == ".Trashes");
+    let plain = !entry.path.components().any(|c| c == Component::ParentDir);
+    if !in_trash || !plain || !(entry.path.starts_with(home) || entry.path.starts_with("/Applications")) {
+        return Err(io::Error::other("this item cannot be put back from here"));
+    }
+    if fs::symlink_metadata(&entry.path).is_ok() {
+        return Err(io::Error::other("something else is there now"));
+    }
+    if let Some(parent) = entry.path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::rename(&trashed, &entry.path)?;
+    append(log, &LogEntry { outcome: "restored".into(), files: Vec::new(), trashed: Some(trashed), ..entry })
+}
+
+pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let text = path.to_str().ok_or_else(|| io::Error::other("path is not valid UTF-8"))?;
     let url = NSURL::fileURLWithPath(&NSString::from_str(text));
+    let mut moved = None;
     NSFileManager::defaultManager()
-        .trashItemAtURL_resultingItemURL_error(&url, None)
-        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut moved))
+        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+    Ok(moved.and_then(|u| u.path()).map(|p| PathBuf::from(p.to_string())))
 }
 
 fn delete_forever(path: &Path) -> io::Result<()> {
@@ -312,7 +354,7 @@ pub fn remove(
     selected: &[usize],
     mode: Mode,
     log: &Path,
-    trash: &dyn Fn(&Path) -> io::Result<()>,
+    trash: &dyn Fn(&Path) -> io::Result<Option<PathBuf>>,
 ) -> Vec<(usize, Outcome)> {
     selected
         .iter()
@@ -321,12 +363,12 @@ pub fn remove(
         .collect()
 }
 
-fn remove_one(guard: &Guard, plan: &Plan, item: &Item, mode: Mode, log: &Path, trash: &dyn Fn(&Path) -> io::Result<()>) -> Outcome {
+fn remove_one(guard: &Guard, plan: &Plan, item: &Item, mode: Mode, log: &Path, trash: &dyn Fn(&Path) -> io::Result<Option<PathBuf>>) -> Outcome {
     if let Some(b) = item.blocked {
         return Outcome::Refused(b);
     }
-    // Only cleaning rules (emptying the Trash) may delete for good.
-    if mode == Mode::Permanent && plan.policy != Policy::Rule {
+    // Only emptying the Trash and clearing browsing traces delete for good.
+    if mode == Mode::Permanent && !matches!(plan.policy, Policy::Rule | Policy::Privacy) {
         return Outcome::Refused(Blocked::Protected);
     }
     let real = match guard.check(&plan.root, &item.path, plan.policy) {
@@ -342,20 +384,21 @@ fn remove_one(guard: &Guard, plan: &Plan, item: &Item, mode: Mode, log: &Path, t
         return Outcome::Refused(Blocked::HasMountedVolume);
     }
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), files: now.files };
+    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), files: now.files, trashed: None };
     // No log, no removal.
     if let Err(e) = append(log, &entry) {
         return Outcome::Failed(format!("cannot write the log: {e}"));
     }
     let result = match mode {
         Mode::Trash => trash(&real),
-        Mode::Permanent => delete_forever(&real),
+        Mode::Permanent => delete_forever(&real).map(|()| None),
     };
     entry.outcome = if result.is_ok() { "removed" } else { "failed" }.into();
     entry.files = Vec::new();
+    entry.trashed = result.as_ref().ok().cloned().flatten();
     let _ = append(log, &entry);
     match result {
-        Ok(()) => Outcome::Removed,
+        Ok(_) => Outcome::Removed,
         Err(e) => Outcome::Failed(e.to_string()),
     }
 }
@@ -406,7 +449,7 @@ mod tests {
         }
     }
 
-    fn no_trash(_: &Path) -> io::Result<()> {
+    fn no_trash(_: &Path) -> io::Result<Option<PathBuf>> {
         panic!("the Trash must not be used here")
     }
 
@@ -481,7 +524,7 @@ mod tests {
     fn trash_mode_goes_through_the_trash() {
         let f = Fake::new("trash");
         let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app")]);
-        let fake_trash = |p: &Path| fs::rename(p, f.path("trashed"));
+        let fake_trash = |p: &Path| fs::rename(p, f.path("trashed")).map(|()| None);
         assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Trash, &f.log(), &fake_trash), vec![(0, Outcome::Removed)]);
         assert!(f.path("trashed/a.bin").exists());
     }
@@ -511,6 +554,34 @@ mod tests {
         let got: Vec<_> = preview_as(Policy::App, &f.guard(), &f.home, &paths).items.iter().map(|i| i.blocked).collect();
         assert_eq!(got, [None, None, Some(Blocked::Protected), Some(Blocked::Protected)]);
         assert_eq!(f.blocked("", "Library/Preferences/com.demo.app.plist"), Some(Blocked::Protected));
+    }
+
+    #[test]
+    fn what_went_to_the_trash_can_be_put_back_once() {
+        let f = Fake::new("restore");
+        let plan = preview(&f.guard(), &f.path("Library/Caches"), &[f.path("Library/Caches/app")]);
+        let trash = |p: &Path| {
+            let to = f.path(".Trash/app");
+            fs::create_dir_all(f.path(".Trash"))?;
+            fs::rename(p, &to).map(|()| Some(to))
+        };
+        remove(&f.guard(), &plan, &[0], Mode::Trash, &f.log(), &trash);
+        let row = read_log(&f.log(), 10).unwrap().remove(0);
+        restore(&f.home, &f.log(), row.time, &row.path).unwrap();
+        assert!(f.path("Library/Caches/app/a.bin").exists());
+        assert_eq!(read_log(&f.log(), 10).unwrap()[0].outcome, "restored");
+        assert!(restore(&f.home, &f.log(), row.time, &row.path).is_err());
+    }
+
+    #[test]
+    fn privacy_opens_only_safari_history() {
+        let f = Fake::new("privacy");
+        f.file("Library/Safari/History.db");
+        f.file("Library/Safari/Bookmarks.plist");
+        let paths = [f.path("Library/Safari/History.db"), f.path("Library/Safari/Bookmarks.plist"), f.path("Library/Safari")];
+        let got: Vec<_> = preview_as(Policy::Privacy, &f.guard(), &f.home, &paths).items.iter().map(|i| i.blocked).collect();
+        assert_eq!(got, [None, Some(Blocked::Protected), Some(Blocked::Protected)]);
+        assert_eq!(f.blocked("", "Library/Safari/History.db"), Some(Blocked::Protected));
     }
 
     /// Uses the real Trash, so it only runs when asked: `cargo test -- --ignored`.
