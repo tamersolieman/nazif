@@ -59,7 +59,7 @@
     {#if page === 'home'}
       <SkyScreen title={t('home.title')} lead={t('home.lead')}>
         {#snippet actions()}
-          <span class="status" role="status">{t(access ? 'home.access.on' : 'home.access.off')}</span>
+          <span class={['status', { ok: access }]} role="status"><i aria-hidden="true">{access ? '✓' : '!'}</i>{t(access ? 'home.access.on' : 'home.access.off')}</span>
           {#if !access}<button class="btn" onclick={() => (step = 'permission')}>{t('home.access.fix')}</button>{/if}
         {/snippet}
       </SkyScreen>
@@ -81,5 +81,8 @@
   b { flex: none; width: 36px; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: var(--sky-ac); color: var(--sky-on); }
   li strong { display: block; font-size: 17px; }
   li span { font-size: 14px; color: var(--sky-sub); }
-  .status { display: inline-flex; align-items: center; min-height: 52px; padding: 0 22px; border-radius: 999px; background: var(--panel); border: 1px solid var(--sky-line); font-weight: 800; }
+  /* A plain line of text, so it does not pass for a button. */
+  .status { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; font-weight: 700; color: var(--sky-sub); }
+  .status i { flex: none; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; background: var(--amb); color: #142f3f; }
+  .status.ok i { background: var(--ok); color: var(--bg); }
 </style>
