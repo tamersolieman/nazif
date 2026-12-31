@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t, type Key } from './prefs.svelte'
-  let { onai }: { onai: () => void } = $props()
+  let { onopen }: { onopen: (tool: 'ai' | 'leftovers' | 'duplicates') => void } = $props()
   let query = $state('')
   const tools = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar', 'assistant']
   const shown = $derived(tools.filter((id) => (t(`tool.${id}` as Key) + t(`tool.${id}.detail` as Key)).toLowerCase().includes(query.trim().toLowerCase())))
@@ -16,7 +16,7 @@
       <section>
         <strong>{t(`tool.${id}` as Key)}</strong>
         <p>{t(`tool.${id}.detail` as Key)}</p>
-        {#if id === 'ai'}<button onclick={onai}>{t('tools.open')}</button>{:else}<em>{t('tools.later')}</em>{/if}
+        {#if id === 'ai' || id === 'leftovers' || id === 'duplicates'}<button onclick={() => onopen(id)}>{t('tools.open')}</button>{:else}<em>{t('tools.later')}</em>{/if}
       </section>
     {/each}
   </div>

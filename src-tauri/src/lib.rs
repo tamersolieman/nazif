@@ -1,8 +1,12 @@
+pub mod apps;
+pub mod files;
+pub mod lens;
 pub mod safe_delete;
 pub mod scan;
+pub mod walk;
 
 use safe_delete::{Guard, LogEntry};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use tauri::Manager;
 
@@ -36,6 +40,91 @@ fn protected_folders() -> Result<Vec<String>, String> {
 #[derive(Default)]
 struct Scans(Mutex<HashMap<String, scan::Scan>>);
 
+#[derive(Default)]
+struct Lens(Mutex<LensState>);
+
+#[derive(Default)]
+struct LensState {
+    map: lens::Map,
+    at: std::path::PathBuf,
+}
+
+#[derive(serde::Serialize)]
+struct LensView {
+    crumbs: Vec<String>,
+    total: u64,
+    disk: (u64, u64),
+    items: Vec<serde_json::Value>,
+}
+
+fn json(found: &[scan::Found]) -> Vec<serde_json::Value> {
+    found.iter().filter_map(|f| serde_json::to_value(f).ok()).collect()
+}
+
+/// Total and used bytes of the disk the home folder is on.
+fn disk(home: &std::path::Path) -> (u64, u64) {
+    let out = std::process::Command::new("/bin/df").args(["-k"]).arg(home).output().ok();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let cols: Vec<u64> = text.lines().nth(1).unwrap_or("").split_whitespace().filter_map(|c| c.parse().ok()).collect();
+    // total, used, available: "used" counts everything that is not free.
+    match cols.as_slice() {
+        [total, _, free, ..] => (total * 1024, total.saturating_sub(*free) * 1024),
+        _ => (0, 0),
+    }
+}
+
+/// `action` is "scan", "refresh", "open" (a folder id) or "up" (a crumb number).
+/// The interface never names a path.
+#[tauri::command]
+async fn lens_view(app: tauri::AppHandle, action: String, index: u32) -> Result<LensView, String> {
+    let home = home()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let lens = app.state::<Lens>();
+        let mut state = lens.0.lock().map_err(|e| e.to_string())?;
+        let scans = app.state::<Scans>();
+        match action.as_str() {
+            "scan" => {
+                let at = state.at.clone();
+                state.map = lens::Map::new(&home);
+                state.at = if state.map.contains(&at) { at } else { state.map.home.clone() };
+            }
+            // Only lists again: removals are already taken out of the totals.
+            "refresh" => {}
+            "open" => {
+                let scans = scans.0.lock().map_err(|e| e.to_string())?;
+                let next = scans.get("lens").and_then(|s| s.locate(index)).map(|(plan, i)| plan.items[i].path.clone());
+                if let Some(next) = next.map(|n| if n.is_absolute() { n } else { state.map.home.join(n) }) {
+                    if state.map.contains(&next) {
+                        state.at = next;
+                    }
+                }
+            }
+            "up" => {
+                let depth = state.map.home.components().count() + index as usize;
+                state.at = state.at.components().take(depth).collect();
+            }
+            _ => return Err("unknown action".into()),
+        }
+        let result = state.map.list(&state.at);
+        let mut crumbs = vec![scan::name_of(&state.map.home)];
+        crumbs.extend(state.at.strip_prefix(&state.map.home).into_iter().flat_map(|p| p.iter().map(|c| c.to_string_lossy().into_owned())));
+        let view = LensView { crumbs, total: state.map.size(&state.at), disk: disk(&home), items: json(&result.found) };
+        scans.0.lock().map_err(|e| e.to_string())?.insert("lens".into(), result);
+        Ok(view)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Shows an item of the last scan in Finder.
+#[tauri::command]
+fn reveal(app: tauri::AppHandle, area: String, id: u32) -> Result<(), String> {
+    let scans = app.state::<Scans>();
+    let scans = scans.0.lock().map_err(|e| e.to_string())?;
+    let Some((plan, i)) = scans.get(&area).and_then(|s| s.locate(id)) else { return Ok(()) };
+    std::process::Command::new("/usr/bin/open").arg("-R").arg(&plan.items[i].path).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn log_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("removed.jsonl"))
 }
@@ -49,7 +138,7 @@ async fn scan_area(app: tauri::AppHandle, area: String) -> Result<Vec<serde_json
     let home = home()?;
     tauri::async_runtime::spawn_blocking(move || {
         let result = scan::scan(&area, &home, &std::env::temp_dir());
-        let found = result.found.iter().filter_map(|f| serde_json::to_value(f).ok()).collect();
+        let found = json(&result.found);
         app.state::<Scans>().0.lock().map_err(|e| e.to_string())?.insert(area, result);
         Ok(found)
     })
@@ -68,6 +157,8 @@ struct Done {
     area: String,
     id: u32,
     removed: bool,
+    /// The app is open, so nothing of it was touched.
+    running: bool,
 }
 
 /// The interface can only name items from the last scan, never a path.
@@ -83,22 +174,74 @@ async fn remove_items(app: tauri::AppHandle, picks: Vec<Pick>, permanent_confirm
         let state = app.state::<Scans>();
         let mut scans = state.0.lock().map_err(|e| e.to_string())?;
         let mut done = Vec::new();
+        let mut gone = Vec::new();
         for pick in picks {
             // Taken out, so the same scan can never be used twice.
             let Some(result) = scans.remove(&pick.area) else { continue };
-            for id in pick.ids {
-                let removed = result.locate(id).is_some_and(|(plan, i)| {
-                    safe_delete::remove(&guard, plan, &[i], scan::mode(&pick.area), &log, &safe_delete::move_to_trash)
-                        .first()
-                        .is_some_and(|(_, o)| *o == safe_delete::Outcome::Removed)
-                });
-                done.push(Done { area: pick.area.clone(), id, removed });
+            let ids = allowed(&pick.area, &result, pick.ids.clone());
+            let mut blocked_groups = HashSet::new();
+            // An app goes first: if it stays, its files stay too.
+            let mut ordered = ids.clone();
+            ordered.sort_by_key(|&id| result.found.get(id as usize).is_none_or(|f| f.rule != "app"));
+            for id in pick.ids.iter().copied().filter(|id| !ids.contains(id)) {
+                done.push(Done { area: pick.area.clone(), id, removed: false, running: false });
+            }
+            for id in ordered {
+                let Some(found) = result.found.get(id as usize) else { continue };
+                let target = result.locate(id);
+                let running = found.rule == "app" && target.is_some_and(|(plan, i)| apps::is_running(&plan.items[i].path));
+                let removed = !running
+                    && !blocked_groups.contains(&found.group)
+                    && target.is_some_and(|(plan, i)| {
+                        safe_delete::remove(&guard, plan, &[i], scan::mode(&pick.area), &log, &safe_delete::move_to_trash)
+                            .first()
+                            .is_some_and(|(_, o)| *o == safe_delete::Outcome::Removed)
+                    });
+                if removed && pick.area == "lens" {
+                    gone.extend(target.map(|(plan, i)| (plan.items[i].path.clone(), found.bytes)));
+                }
+                if pick.area == "apps" && found.rule == "app" && !removed {
+                    blocked_groups.insert(found.group);
+                }
+                done.push(Done { area: pick.area.clone(), id, removed, running });
+            }
+        }
+        // The map is locked only after the scans are released; `lens_view` takes them the other way round.
+        drop(scans);
+        if let Ok(mut lens) = app.state::<Lens>().0.lock() {
+            for (path, bytes) in gone {
+                lens.map.forget(&path, bytes);
             }
         }
         Ok(done)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Limits that hold whatever the interface asks for: duplicates always keep one
+/// copy, and one uninstall covers one app.
+fn allowed(area: &str, scan: &scan::Scan, mut ids: Vec<u32>) -> Vec<u32> {
+    let group = |id: u32| scan.found.get(id as usize).map(|f| f.group);
+    match area {
+        "apps" => {
+            if ids.iter().map(|&id| group(id)).collect::<HashSet<_>>().len() > 1 {
+                ids.clear();
+            }
+        }
+        "dupes" => {
+            for g in scan.found.iter().map(|f| f.group).collect::<HashSet<_>>() {
+                let survives = scan.found.iter().any(|f| {
+                    f.group == g && !ids.contains(&f.id) && scan.locate(f.id).is_some_and(|(plan, i)| plan.items[i].path.is_file())
+                });
+                if !survives {
+                    ids.retain(|&id| group(id) != Some(g));
+                }
+            }
+        }
+        _ => {}
+    }
+    ids
 }
 
 #[tauri::command]
@@ -109,7 +252,35 @@ fn removal_log(app: tauri::AppHandle) -> Result<Vec<LogEntry>, String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Scans::default())
-        .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, removal_log])
+        .manage(Lens::default())
+        .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, lens_view, reveal, removal_log])
         .run(tauri::generate_context!())
         .expect("error while running Nazif");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scan::tests::Fake;
+
+    #[test]
+    fn one_copy_and_one_app_whatever_is_asked() {
+        let f = Fake::new("limits");
+        let home = f.0.canonicalize().unwrap();
+        for p in ["a/1", "a/2", "b/1", "b/2"] {
+            f.file(p, 0);
+        }
+        let mut found = scan::Scan::default();
+        for (group, dir) in ["a", "b"].iter().enumerate() {
+            let paths = [home.join(dir).join("1"), home.join(dir).join("2")];
+            let plan = safe_delete::preview_as(safe_delete::Policy::Personal, &safe_delete::Guard::new(&home), &home, &paths);
+            found.add(&home, plan, |_, x| {
+                x.group = group as u32;
+                true
+            });
+        }
+        assert_eq!(allowed("dupes", &found, vec![0, 1, 2]), [2]);
+        assert_eq!(allowed("apps", &found, vec![0, 2]), [] as [u32; 0]);
+        assert_eq!(allowed("apps", &found, vec![0, 1]), [0, 1]);
+    }
 }

@@ -5,9 +5,12 @@
   import type { Page } from './lib/pages'
   import Choices from './lib/Choices.svelte'
   import Cleanup from './lib/Cleanup.svelte'
-  import Downloads from './lib/Downloads.svelte'
+  import Apps from './lib/Apps.svelte'
+  import Files from './lib/Files.svelte'
+  import Space from './lib/Space.svelte'
   import Tools from './lib/Tools.svelte'
-  import { cleanup, type Area } from './lib/scan.svelte'
+  import { cleanup, leftovers, uninstaller, type Area } from './lib/scan.svelte'
+  import { space } from './lib/lens.svelte'
   import Settings from './lib/Settings.svelte'
   import SkyScreen from './lib/SkyScreen.svelte'
   import TopBar from './lib/TopBar.svelte'
@@ -16,7 +19,19 @@
   let page = $state<Page>('home')
   let access = $state(false)
   let focus = $state<Area>('junk')
-  const onSky = $derived(page !== 'settings' && page !== 'files' && page !== 'tools' && !(page === 'cleanup' && cleanup.stage === 'review'))
+  let filesTab = $state<'downloads' | 'large' | 'dupes'>('downloads')
+  let appsTab = $state<'uninstaller' | 'leftovers'>('uninstaller')
+  const sheet = $derived(
+    page === 'settings' || page === 'files' || page === 'tools' || (page === 'cleanup' && cleanup.stage === 'review') ||
+    (page === 'space' && space.view !== null) || (page === 'apps' && (uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')),
+  )
+  const onSky = $derived(!sheet)
+
+  function openTool(tool: 'ai' | 'leftovers' | 'duplicates') {
+    if (tool === 'ai') return openCleanup('ai')
+    if (tool === 'duplicates') { filesTab = 'dupes'; page = 'files' }
+    else { appsTab = 'leftovers'; page = 'apps'; if (leftovers.stage === 'idle') leftovers.scan() }
+  }
 
   // The removal log lives in Settings.
   const showLog = () => (page = 'settings')
@@ -81,9 +96,13 @@
     {:else if page === 'cleanup'}
       <Cleanup {focus} onlog={showLog} />
     {:else if page === 'files'}
-      <Downloads onlog={showLog} />
+      <Files bind:tab={filesTab} onlog={showLog} />
+    {:else if page === 'apps'}
+      <Apps bind:tab={appsTab} onlog={showLog} />
+    {:else if page === 'space'}
+      <Space onlog={showLog} />
     {:else if page === 'tools'}
-      <Tools onai={() => openCleanup('ai')} />
+      <Tools onopen={openTool} />
     {:else if page === 'settings'}
       <Settings />
     {:else}

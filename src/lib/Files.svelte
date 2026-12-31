@@ -1,0 +1,105 @@
+<script lang="ts">
+  import Check from './Check.svelte'
+  import Confirm from './Confirm.svelte'
+  import Done from './Done.svelte'
+  import Footer from './Footer.svelte'
+  import { downloads, dupes, fill, large, size, total, type Item } from './scan.svelte'
+  import { t, type Key } from './prefs.svelte'
+
+  type Tab = 'downloads' | 'large' | 'dupes'
+  let { tab = $bindable(), onlog }: { tab: Tab; onlog: () => void } = $props()
+  let asking = $state(false)
+  const tabs: Tab[] = ['downloads', 'large', 'dupes']
+  const sessions = { downloads, large, dupes }
+  const session = $derived(sessions[tab])
+  const busy = $derived(session.stage === 'scanning' || session.stage === 'working')
+  const chosen = $derived(session.chosen)
+  $effect(() => { const s = sessions[tab]; if (s.stage === 'idle' && !s.failed) s.scan() })
+
+  const kinds = {
+    video: /\.(mov|mp4|m4v|mkv|avi|webm)$/i,
+    archive: /\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/i,
+    disk: /\.(dmg|iso|img|pkg|vmdk|qcow2)$/i,
+  }
+  let over = $state(true)
+  let stale = $state(true)
+  let kind = $state<keyof typeof kinds | null>(null)
+  // A ticked file stays on screen whatever the filters say, so nothing hidden is ever removed.
+  const shown = $derived(large.items.filter((i) => i.selected ||
+    ((!over || i.bytes >= 500e6) && (!stale || i.days >= 182) && (!kind || kinds[kind].test(i.name)))))
+
+  const groups = $derived([...new Set(dupes.items.map((i) => i.group))].map((g) => dupes.items.filter((i) => i.group === g)))
+  const lastKept = (item: Item, group: Item[]) => !item.selected && group.filter((i) => !i.selected).length === 1
+  const folder = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
+  const heading = { downloads: 'downloads.title', large: 'large.title', dupes: 'dupes.title' } as const
+  const lead = { downloads: 'downloads.lead', large: 'large.lead', dupes: 'dupes.lead' } as const
+</script>
+
+<div class="sheet">
+  <header>
+    <div><h1>{t(heading[tab])}</h1><p>{session.failed ? t('scan.failed') : t(lead[tab])}</p></div>
+    {#if session.stage === 'done'}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
+    <button class="pill" disabled={busy} onclick={() => session.scan()}>{t('scan.again')}</button>
+  </header>
+  <nav class="tabs" aria-label={t('tabs.label')}>
+    {#each tabs as id}<button aria-pressed={tab === id} onclick={() => (tab = id)}>{t(`tab.${id}` as Key)}</button>{/each}
+  </nav>
+  {#if tab === 'large'}
+    <div class="filters">
+      <button aria-pressed={over} onclick={() => (over = !over)}>{t('large.over')}</button>
+      <button aria-pressed={stale} onclick={() => (stale = !stale)}>{t('large.stale')}</button>
+      {#each ['video', 'archive', 'disk'] as const as k}
+        <button aria-pressed={kind === k} onclick={() => (kind = kind === k ? null : k)}>{t(`large.${k}`)}</button>
+      {/each}
+    </div>
+  {/if}
+  <div class="scroll">
+    {#if busy}
+      <p class="note" role="status">{t(session.stage === 'scanning' ? 'scan.doing' : 'working')}</p>
+    {:else if session.stage === 'done'}
+      <Done {session} />
+    {:else if tab === 'dupes'}
+      {#each groups as group (group[0].group)}
+        <div class="group"><strong><bdi>{group[0].name}</bdi></strong><span>{fill('dupes.group', { n: group.length, size: size(group[0].bytes) })}</span></div>
+        {#each group as item (item.id)}
+          <div class="item">
+            <Check on={item.selected} label={item.path} onchange={(on) => { if (!on || !lastKept(item, group)) item.selected = on }} />
+            <span class="grow"><strong dir="ltr">{item.path}</strong></span>
+            {#if !item.selected}<span class="chip ok">{t('dupes.kept')}</span>{/if}
+          </div>
+        {/each}
+      {:else}
+        <p class="note">{t('review.empty')}</p>
+      {/each}
+    {:else}
+      {#each tab === 'large' ? shown : downloads.items as item (item.id)}
+        <div class="item">
+          <Check on={item.selected} label={item.name} onchange={(on) => (item.selected = on)} />
+          <span class="grow">
+            <strong><bdi>{item.name}</bdi></strong>
+            <small>{#if tab === 'large'}<bdi dir="ltr">{folder(item.path)}</bdi> · {/if}{fill('downloads.changed', { n: item.days })}</small>
+          </span>
+          <b dir="ltr">{size(item.bytes)}</b>
+        </div>
+      {:else}
+        <p class="note">{t(tab === 'large' && large.items.length ? 'large.empty' : 'review.empty')}</p>
+      {/each}
+    {/if}
+  </div>
+  <Footer summary={fill('review.selected', { total: size(total(chosen)) })} note={tab === 'dupes' ? fill('dupes.note', { n: chosen.length }) : t('files.note')}
+    action={t('confirm.move')} disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />
+</div>
+{#if asking}
+  <Confirm title={fill('confirm.title', { total: size(total(chosen)) })} lines={[fill('confirm.items', { n: chosen.length }), fill('confirm.trash', { size: size(total(chosen)) })]}
+    danger={false} action={t('confirm.move')} oncancel={() => (asking = false)} onconfirm={() => { asking = false; session.remove() }} />
+{/if}
+
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 4px; }
+  .filters button { min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-size: 14px; font-weight: 700; }
+  .filters button[aria-pressed='true'] { border-color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
+  .group { display: flex; align-items: center; gap: 12px; padding: 18px 0 6px; border-bottom: 1px solid var(--line2); }
+  .group strong { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group span { font-size: 13px; color: var(--tx2); }
+  .item strong[dir='ltr'] { font-size: 13px; text-align: left; }
+</style>

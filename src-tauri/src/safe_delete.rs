@@ -13,7 +13,35 @@ const SEALED: &[&str] = &[
     "/System", "/usr", "/bin", "/sbin", "/Applications", "/private/etc", "/private/var/db", "/Library/Keychains",
     "~/Documents", "~/Desktop", "~/Pictures", "~/Movies", "~/Music", "~/.ssh", "~/.gnupg",
     "~/Library/Keychains", "~/Library/Preferences", "~/Library/Mobile Documents", "~/Library/CloudStorage",
+    "~/Library/Mail", "~/Library/Messages", "~/Library/Safari", "~/Library/Calendars", "~/Library/Photos",
 ];
+
+/// Sealed for cleaning rules. A single file the person ticks themselves may go to the Trash.
+const PERSONAL: &[&str] = &["~/Documents", "~/Desktop", "~/Pictures", "~/Movies", "~/Music"];
+
+/// Folders that are really one document or app. Nothing is picked out of them.
+const PACKAGES: &[&str] = &[
+    "app", "photoslibrary", "aplibrary", "musiclibrary", "tvlibrary", "imovielibrary", "fcpbundle", "logicx",
+    "bundle", "framework", "sparsebundle", "rtfd", "pages", "numbers", "key",
+];
+
+pub fn is_package(p: &Path) -> bool {
+    p.extension().is_some_and(|e| PACKAGES.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// What kind of choice produced a plan. Each one opens only what it needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+pub enum Policy {
+    /// Automatic cleaning rules: everything on the blocked lists stays shut.
+    #[default]
+    Rule,
+    /// Files and folders the person picked: single files in personal folders are allowed.
+    Personal,
+    /// Uninstalling: an app in an Applications folder and its own preference file.
+    App,
+    /// Leftovers of removed apps: their preference file.
+    Leftover,
+}
 
 /// These folders stay, but things inside them may be removed.
 const KEPT: &[&str] = &[
@@ -47,20 +75,43 @@ impl Guard {
     }
 
     /// Returns the real path of `path` if it may be removed by a rule limited to `root`.
-    fn check(&self, root: &Path, path: &Path) -> Result<PathBuf, Blocked> {
+    fn check(&self, root: &Path, path: &Path, policy: Policy) -> Result<PathBuf, Blocked> {
         if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
             return Err(Blocked::BadPath);
         }
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return Err(Blocked::Protected) };
         // Resolve links in the parents only: a link that is itself selected is removed, never followed.
         let real = parent.canonicalize().map_err(|_| Blocked::Missing)?.join(name);
-        fs::symlink_metadata(&real).map_err(|_| Blocked::Missing)?;
+        let meta = fs::symlink_metadata(&real).map_err(|_| Blocked::Missing)?;
         let root = root.canonicalize().map_err(|_| Blocked::OutsideRule)?;
         let k = key(&real);
         if k == key(&root) || !k.starts_with(key(&root)) {
             return Err(Blocked::OutsideRule);
         }
-        let sealed = SEALED.iter().any(|s| k.starts_with(key(&self.expand(s))));
+        let inside = |s: &&str| k.starts_with(key(&self.expand(s)));
+        let mut sealed = SEALED.iter().any(inside);
+        let parent_is = |dir: &str| k.parent() == Some(key(&self.expand(dir)).as_path());
+        let has_extension = |e: &str| k.extension().is_some_and(|x| x == e);
+        match policy {
+            Policy::Rule => {}
+            Policy::Personal => {
+                if real.parent().is_some_and(|p| p.ancestors().any(is_package)) {
+                    return Err(Blocked::Protected);
+                }
+                if sealed && meta.is_file() && PERSONAL.iter().any(inside) {
+                    sealed = false;
+                }
+            }
+            Policy::App | Policy::Leftover => {
+                let preference = meta.is_file() && has_extension("plist") && parent_is("~/Library/Preferences");
+                let app = policy == Policy::App
+                    && has_extension("app")
+                    && ["/Applications", "/Applications/Utilities", "~/Applications"].iter().any(|d| parent_is(d));
+                if preference || app {
+                    sealed = false;
+                }
+            }
+        }
         // Also covers any folder that contains a protected one.
         let holds_protected = SEALED.iter().chain(KEPT).any(|s| key(&self.expand(s)).starts_with(&k));
         let other_user = k.starts_with("/users") && !k.starts_with(key(&self.home)) && !k.starts_with("/users/shared");
@@ -95,6 +146,7 @@ pub struct Item {
 #[derive(Debug, Serialize)]
 pub struct Plan {
     root: PathBuf,
+    policy: Policy,
     pub items: Vec<Item>,
 }
 
@@ -130,16 +182,30 @@ fn contents(path: &Path, device: u64) -> Contents {
 }
 
 pub fn preview(guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    preview_as(Policy::Rule, guard, root, paths)
+}
+
+pub fn preview_as(policy: Policy, guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    plan(policy, guard, root, paths, true)
+}
+
+/// The same checks without measuring, for lists that already know their sizes.
+/// `remove` looks inside again before it touches anything.
+pub fn preview_unmeasured(policy: Policy, guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    plan(policy, guard, root, paths, false)
+}
+
+fn plan(policy: Policy, guard: &Guard, root: &Path, paths: &[PathBuf], measure: bool) -> Plan {
     let items = paths
         .iter()
         .map(|p| {
             let refused = |b| Item { path: p.clone(), bytes: 0, files: 0, blocked: Some(b), id: (0, 0) };
-            let real = match guard.check(root, p) {
+            let real = match guard.check(root, p, policy) {
                 Ok(real) => real,
                 Err(b) => return refused(b),
             };
             let Ok(meta) = fs::symlink_metadata(&real) else { return refused(Blocked::Missing) };
-            let c = contents(&real, meta.dev());
+            let c = if measure { contents(&real, meta.dev()) } else { Contents::default() };
             Item {
                 path: real,
                 bytes: c.bytes,
@@ -149,7 +215,7 @@ pub fn preview(guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
             }
         })
         .collect();
-    Plan { root: root.to_path_buf(), items }
+    Plan { root: root.to_path_buf(), policy, items }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,15 +311,19 @@ pub fn remove(
     selected
         .iter()
         .filter_map(|&i| plan.items.get(i).map(|item| (i, item)))
-        .map(|(i, item)| (i, remove_one(guard, &plan.root, item, mode, log, trash)))
+        .map(|(i, item)| (i, remove_one(guard, plan, item, mode, log, trash)))
         .collect()
 }
 
-fn remove_one(guard: &Guard, root: &Path, item: &Item, mode: Mode, log: &Path, trash: &dyn Fn(&Path) -> io::Result<()>) -> Outcome {
+fn remove_one(guard: &Guard, plan: &Plan, item: &Item, mode: Mode, log: &Path, trash: &dyn Fn(&Path) -> io::Result<()>) -> Outcome {
     if let Some(b) = item.blocked {
         return Outcome::Refused(b);
     }
-    let real = match guard.check(root, &item.path) {
+    // Only cleaning rules (emptying the Trash) may delete for good.
+    if mode == Mode::Permanent && plan.policy != Policy::Rule {
+        return Outcome::Refused(Blocked::Protected);
+    }
+    let real = match guard.check(&plan.root, &item.path, plan.policy) {
         Ok(real) => real,
         Err(b) => return Outcome::Refused(b),
     };
@@ -408,6 +478,33 @@ mod tests {
         let fake_trash = |p: &Path| fs::rename(p, f.path("trashed"));
         assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Trash, &f.log(), &fake_trash), vec![(0, Outcome::Removed)]);
         assert!(f.path("trashed/a.bin").exists());
+    }
+
+    #[test]
+    fn personal_folders_open_only_for_single_picked_files() {
+        let f = Fake::new("personal");
+        f.file("Documents/VMs/big.iso");
+        f.file("Pictures/Photos.photoslibrary/originals/a.jpg");
+        let pick = |p: &str| preview_as(Policy::Personal, &f.guard(), &f.home, &[f.path(p)]);
+        assert_eq!(pick("Documents/VMs/big.iso").items[0].blocked, None);
+        for p in ["Documents", "Documents/VMs", "Pictures/Photos.photoslibrary/originals/a.jpg"] {
+            assert_eq!(pick(p).items[0].blocked, Some(Blocked::Protected), "{p}");
+        }
+        let plan = pick("Documents/VMs/big.iso");
+        assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Permanent, &f.log(), &no_trash)[0].1, Outcome::Refused(Blocked::Protected));
+        assert!(f.path("Documents/VMs/big.iso").exists());
+    }
+
+    #[test]
+    fn uninstalling_opens_apps_and_preference_files_only() {
+        let f = Fake::new("app");
+        f.file("Applications/Demo.app/Contents/x");
+        f.file("Library/Preferences/com.demo.app.plist");
+        f.file("Library/Keychains/k.plist");
+        let paths = [f.path("Applications/Demo.app"), f.path("Library/Preferences/com.demo.app.plist"), f.path("Library/Keychains/k.plist"), f.path("Library/Preferences")];
+        let got: Vec<_> = preview_as(Policy::App, &f.guard(), &f.home, &paths).items.iter().map(|i| i.blocked).collect();
+        assert_eq!(got, [None, None, Some(Blocked::Protected), Some(Blocked::Protected)]);
+        assert_eq!(f.blocked("", "Library/Preferences/com.demo.app.plist"), Some(Blocked::Protected));
     }
 
     /// Uses the real Trash, so it only runs when asked: `cargo test -- --ignored`.

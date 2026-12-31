@@ -27,6 +27,30 @@ h2 { margin: 24px 0 4px; font-size: 13px; color: var(--tx3); }
 p { margin: 0; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 28px; border-radius: 999px; border: 1px solid var(--sky-ac); background: var(--sky-ac); color: var(--sky-on); font-size: 17px; font-weight: 800; white-space: nowrap; }
 .btn.secondary { background: var(--panel); color: var(--sky-fg); border-color: var(--sky-line); }
+/* Shared by the list screens. */
+.sheet { position: absolute; top: 58px; bottom: 0; left: 56px; right: 56px; display: flex; flex-direction: column; }
+.sheet header { display: flex; align-items: flex-end; gap: 10px; padding: 22px 0 14px; }
+.sheet header > div { flex: 1; min-width: 0; }
+.sheet h1 { font-size: 40px; }
+.sheet header p { color: var(--tx2); }
+.pill { min-height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-weight: 800; }
+.pill:disabled { opacity: .35; cursor: default; }
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
+.tabs button { min-height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--tx3); font-weight: 500; }
+.tabs button[aria-pressed='true'] { color: var(--tx); font-weight: 800; border-bottom-color: var(--ac); }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+.item { display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.item .grow { flex: 1; min-width: 0; }
+.item strong { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item small { display: block; font-size: 12px; color: var(--tx3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item b { font-weight: 500; font-size: 14px; color: var(--tx2); }
+.chip { font-size: 12px; font-weight: 800; color: var(--am); white-space: nowrap; }
+.chip.ok { color: var(--ok); }
+.note { padding: 24px 0; color: var(--tx2); }
+.feature { min-height: 66px; display: flex; flex-direction: column; justify-content: center; border-bottom: 1px solid var(--sky-line); }
+.feature:last-child { border-bottom: 0; }
+.feature strong { font-size: 17px; }
+.feature span { font-size: 14px; color: var(--sky-sub); }
 .paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

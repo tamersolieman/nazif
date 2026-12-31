@@ -2,12 +2,13 @@
 //! inside it may be offered. Removal is done elsewhere, by `safe_delete`.
 
 use crate::safe_delete::{self, Guard, Mode, Plan};
+use crate::{apps, files};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub const AREAS: [&str; 5] = ["junk", "ai", "mail", "trash", "downloads"];
+pub const AREAS: [&str; 9] = ["junk", "ai", "mail", "trash", "downloads", "large", "dupes", "apps", "leftovers"];
 
 struct Rule {
     id: &'static str,
@@ -26,9 +27,15 @@ pub struct Found {
     pub files: u64,
     pub days: u64,
     pub selected: bool,
+    /// Which app or set of duplicates it belongs to.
+    pub group: u32,
+    pub label: String,
+    /// "", "kept", "name", "unsure", "unused" or "protected"
+    pub note: &'static str,
 }
 
 /// What a scan saw. Removal refers to items by `id` only.
+#[derive(Default)]
 pub struct Scan {
     pub found: Vec<Found>,
     plans: Vec<Plan>,
@@ -39,6 +46,52 @@ impl Scan {
     pub fn locate(&self, id: u32) -> Option<(&Plan, usize)> {
         self.index.get(id as usize).map(|&(plan, item)| (&self.plans[plan], item))
     }
+
+    /// Lists what may be removed from a plan. `dress` gets the item's place in the
+    /// plan and may drop it by returning false.
+    pub fn add(&mut self, home: &Path, plan: Plan, mut dress: impl FnMut(usize, &mut Found) -> bool) {
+        for (i, item) in plan.items.iter().enumerate() {
+            if item.blocked.is_some() || item.bytes == 0 {
+                continue;
+            }
+            let mut found = self.describe(home, item);
+            if dress(i, &mut found) {
+                self.found.push(found);
+                self.index.push((self.plans.len(), i));
+            }
+        }
+        self.plans.push(plan);
+    }
+
+    /// Lists every item, marking those that may not be removed.
+    pub fn add_all(&mut self, home: &Path, plan: Plan, mut dress: impl FnMut(usize, &mut Found)) {
+        for (i, item) in plan.items.iter().enumerate() {
+            let mut found = self.describe(home, item);
+            if item.blocked.is_some() {
+                found.note = "protected";
+            }
+            dress(i, &mut found);
+            self.found.push(found);
+            self.index.push((self.plans.len(), i));
+        }
+        self.plans.push(plan);
+    }
+
+    fn describe(&self, home: &Path, item: &safe_delete::Item) -> Found {
+        Found {
+            id: self.index.len() as u32,
+            rule: "",
+            name: name_of(&item.path),
+            path: item.path.strip_prefix(home).map_or_else(|_| item.path.display().to_string(), |p| format!("~/{}", p.display())),
+            bytes: item.bytes,
+            files: item.files,
+            days: 0,
+            selected: false,
+            group: 0,
+            label: String::new(),
+            note: "",
+        }
+    }
 }
 
 /// Emptying the Trash is the only removal that cannot be undone.
@@ -46,16 +99,16 @@ pub fn mode(area: &str) -> Mode {
     if area == "trash" { Mode::Permanent } else { Mode::Trash }
 }
 
-fn name_of(p: &Path) -> String {
+pub fn name_of(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn children(dir: &Path, keep: impl Fn(&str, &Path) -> bool) -> Vec<PathBuf> {
+pub fn children(dir: &Path, keep: impl Fn(&str, &Path) -> bool) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     entries.flatten().map(|e| e.path()).filter(|p| keep(&name_of(p), p)).collect()
 }
 
-fn days_old(p: &Path) -> u64 {
+pub fn days_old(p: &Path) -> u64 {
     fs::symlink_metadata(p)
         .and_then(|m| m.modified())
         .ok()
@@ -152,29 +205,25 @@ fn rules(area: &str, home: &Path, temp: &Path) -> Vec<Rule> {
 }
 
 pub fn scan(area: &str, home: &Path, temp: &Path) -> Scan {
+    match area {
+        "large" => return files::large(home),
+        "dupes" => return files::duplicates(home),
+        "apps" => return apps::apps(home),
+        "leftovers" => return apps::leftovers(home, &apps::installed_ids(home)),
+        _ => {}
+    }
     let guard = Guard::new(home);
     let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
-    let mut out = Scan { found: Vec::new(), plans: Vec::new(), index: Vec::new() };
+    let mut out = Scan::default();
     for rule in rules(area, &home, temp) {
         let plan = safe_delete::preview(&guard, &rule.root, &rule.paths);
-        for (i, item) in plan.items.iter().enumerate() {
-            if item.blocked.is_some() || item.bytes == 0 {
-                continue;
-            }
-            let days = days_old(&item.path);
-            out.found.push(Found {
-                id: out.index.len() as u32,
-                rule: rule.id,
-                name: name_of(&item.path),
-                path: item.path.strip_prefix(&home).map_or_else(|_| item.path.display().to_string(), |p| format!("~/{}", p.display())),
-                bytes: item.bytes,
-                files: item.files,
-                days,
-                selected: (rule.selected)(&item.path, days),
-            });
-            out.index.push((out.plans.len(), i));
-        }
-        out.plans.push(plan);
+        let paths: Vec<PathBuf> = plan.items.iter().map(|i| i.path.clone()).collect();
+        out.add(&home, plan, |i, f| {
+            f.rule = rule.id;
+            f.days = days_old(&paths[i]);
+            f.selected = (rule.selected)(&paths[i], f.days);
+            true
+        });
     }
     // Biggest first; in Downloads, the longest untouched first.
     if area == "downloads" {
@@ -186,25 +235,25 @@ pub fn scan(area: &str, home: &Path, temp: &Path) -> Scan {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs::File;
     use std::time::Duration;
 
-    struct Fake(PathBuf);
+    pub struct Fake(pub PathBuf);
     impl Drop for Fake {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
     impl Fake {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("nazif-scan-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(dir.join("tmp")).unwrap();
             Self(dir.canonicalize().unwrap())
         }
-        fn file(&self, p: &str, days: u64) {
+        pub fn file(&self, p: &str, days: u64) {
             let p = self.0.join(p);
             fs::create_dir_all(p.parent().unwrap()).unwrap();
             fs::write(&p, vec![1u8; 4096]).unwrap();

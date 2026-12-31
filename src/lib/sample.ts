@@ -1,7 +1,7 @@
 // Made-up results for looking at the screens in a browser. Not part of the app.
 import type { Found } from './backend'
 
-const item = (id: number, rule: string, name: string, path: string, gb: number, selected: boolean, days = 40): Found => ({ id, rule, name, path, bytes: gb * 1e9, files: 12, days, selected })
+const item = (id: number, rule: string, name: string, path: string, gb: number, selected: boolean, days = 40, group = 0, note = '', label = ''): Found => ({ id, rule, name, path, bytes: gb * 1e9, files: 12, days, selected, group, note, label })
 
 export const sample = (area: string): Found[] =>
   ({
@@ -10,4 +10,14 @@ export const sample = (area: string): Found[] =>
     mail: [item(0, 'mail', 'attachments', '~/Library/Containers/com.apple.mail/Data/Library/Mail Downloads/A1', 1.1, true)],
     trash: [item(0, 'trash', 'old-video.mov', '~/.Trash/old-video.mov', 6.3, true)],
     downloads: [item(0, 'downloads', 'Figma-124.dmg', '~/Downloads/Figma-124.dmg', 0.21, true, 120), item(1, 'downloads', 'webinar.mp4', '~/Downloads/webinar.mp4', 1.7, false, 270)],
+    large: [item(0, 'large', 'Ubuntu-24.04.iso', '~/Documents/VMs/Ubuntu-24.04.iso', 5.8, false, 300), item(1, 'large', 'conference-4k.mov', '~/Movies/conference-4k.mov', 4.1, false, 250), item(2, 'large', 'dataset.csv', '~/Documents/Data/dataset.csv', 0.82, false, 20)],
+    dupes: [item(0, 'dupes', 'Brand-guide.pdf', '~/Documents/Brand/Brand-guide.pdf', 0.048, false, 40, 0, 'kept'), item(1, 'dupes', 'Brand-guide.pdf', '~/Downloads/Brand-guide.pdf', 0.048, true), item(2, 'dupes', 'Brand-guide (1).pdf', '~/Desktop/Brand-guide (1).pdf', 0.048, true), item(3, 'dupes', 'IMG_4021.MOV', '~/Movies/IMG_4021.MOV', 1.1, false, 40, 1, 'kept'), item(4, 'dupes', 'IMG_4021.MOV', '~/Downloads/IMG_4021.MOV', 1.1, true, 40, 1)],
+    apps: [item(0, 'app', 'Sketch.app', '/Applications/Sketch.app', 0.18, true, 210, 0, '', 'Sketch'), item(1, 'support', 'com.bohemiancoding.sketch3', '~/Library/Application Support/com.bohemiancoding.sketch3', 1.4, true, 210, 0, '', 'Sketch'), item(2, 'caches', 'Sketch', '~/Library/Caches/Sketch', 0.31, false, 210, 0, 'name', 'Sketch'), item(3, 'app', 'Zoom.app', '/Applications/zoom.us.app', 0.31, true, 3, 1, '', 'Zoom')],
+    leftovers: [item(0, 'leftovers', 'com.skype.skype', '~/Library/Containers/com.skype.skype', 0.39, false, 300, 0, '', 'com.skype.skype'), item(1, 'leftovers', 'com.example.helper', '~/Library/Caches/com.example.helper', 0.095, false, 90, 0, 'unsure', 'com.example.helper')],
   })[area] ?? []
+
+export const lens = (action: string, index: number) => {
+  const names = ['Library', 'Movies', 'Documents', 'Pictures', 'Downloads', 'Projects', 'Music', '.cache', 'Public']
+  const sizes = [74, 41, 28, 22, 14, 9, 6, 4, 1]
+  return { crumbs: action === 'open' ? ['you', names[index]] : ['you'], total: 199e9, disk: [494e9, 274e9] as [number, number], items: names.map((n, i) => item(i, 'folder', n, `~/${n}`, sizes[i], false, 0, 0, n === 'Documents' ? 'protected' : '')) }
+}

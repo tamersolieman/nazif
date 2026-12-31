@@ -2,7 +2,7 @@ import { removeItems, scanArea, type Found, type Pick } from './backend'
 import { prefs, t, type Key } from './prefs.svelte'
 
 export const junkAreas = ['junk', 'ai', 'mail', 'trash'] as const
-export type Area = (typeof junkAreas)[number] | 'downloads'
+export type Area = (typeof junkAreas)[number] | 'downloads' | 'large' | 'dupes' | 'apps' | 'leftovers'
 export type Item = Found & { area: Area }
 
 export const size = (bytes: number) => {
@@ -16,14 +16,16 @@ export const size = (bytes: number) => {
 export const fill = (key: Key, values: Record<string, string | number>) =>
   Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, prefs.lang === 'ar' ? `\u2066${v}\u2069` : String(v)), t(key))
 
+/** Keeps a path or name in its own direction inside a sentence. */
+export const isolate = (v: string) => `\u2068${v}\u2069`
 export const total = (items: Item[]) => items.reduce((n, i) => n + i.bytes, 0)
 
-class Session {
+export class Session {
   items = $state<Item[]>([])
   stage = $state<'idle' | 'scanning' | 'review' | 'working' | 'done'>('idle')
   step = $state(0)
   failed = $state(false)
-  result = $state({ freed: 0, moved: 0, skipped: 0, rows: [] as [Key, number][] })
+  result = $state({ freed: 0, moved: 0, skipped: 0, running: false, rows: [] as [Key, number][] })
 
   constructor(readonly areas: readonly Area[]) {}
 
@@ -49,9 +51,8 @@ class Session {
   }
 
   /** Call only after the person has confirmed. */
-  async remove() {
-    if (this.stage !== 'review') return
-    const chosen = this.chosen
+  async remove(chosen: Item[] = this.chosen) {
+    if (this.stage !== 'review' || !chosen.length) return
     const picks: Pick[] = this.areas.map((area) => ({ area, ids: chosen.filter((i) => i.area === area).map((i) => i.id) })).filter((p) => p.ids.length)
     this.stage = 'working'
     try {
@@ -64,6 +65,7 @@ class Session {
         moved: total(removed.filter((i) => i.area !== 'trash')),
         skipped: chosen.length - removed.length,
         rows: [...rows],
+        running: done.some((d) => d.running),
       }
       this.stage = 'done'
     } catch {
@@ -78,3 +80,7 @@ class Session {
 
 export const cleanup = new Session(junkAreas)
 export const downloads = new Session(['downloads'])
+export const large = new Session(['large'])
+export const dupes = new Session(['dupes'])
+export const uninstaller = new Session(['apps'])
+export const leftovers = new Session(['leftovers'])
