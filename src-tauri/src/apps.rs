@@ -87,7 +87,7 @@ pub fn apps(home: &Path) -> Scan {
 }
 
 /// Days since Spotlight last saw the app opened.
-fn last_used_days(app: &Path) -> Option<u64> {
+pub fn last_used_days(app: &Path) -> Option<u64> {
     let out = Command::new("/usr/bin/mdls").args(["-name", "kMDItemLastUsedDate", "-raw"]).arg(app).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let date = text.get(..10)?;
@@ -114,6 +114,10 @@ pub fn is_running(app: &Path) -> bool {
 
 /// Identifiers of every app Spotlight or the usual folders know about.
 pub fn installed_ids(home: &Path) -> HashSet<String> {
+    installed_apps(home).iter().filter_map(|a| bundle_id(a)).map(|id| id.to_lowercase()).collect()
+}
+
+pub fn installed_apps(home: &Path) -> Vec<PathBuf> {
     let mut apps: Vec<PathBuf> = app_folders(home)
         .iter()
         .chain([PathBuf::from("/System/Applications"), PathBuf::from("/System/Library/CoreServices")].iter())
@@ -122,7 +126,7 @@ pub fn installed_ids(home: &Path) -> HashSet<String> {
     if let Ok(out) = Command::new("/usr/bin/mdfind").arg("kMDItemContentType == 'com.apple.application-bundle'").output() {
         apps.extend(String::from_utf8_lossy(&out.stdout).lines().map(PathBuf::from));
     }
-    apps.iter().filter_map(|a| bundle_id(a)).map(|id| id.to_lowercase()).collect()
+    apps
 }
 
 pub fn leftovers(home: &Path, installed: &HashSet<String>) -> Scan {

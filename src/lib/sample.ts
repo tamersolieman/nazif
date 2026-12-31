@@ -21,3 +21,20 @@ export const lens = (action: string, index: number) => {
   const sizes = [74, 41, 28, 22, 14, 9, 6, 4, 1]
   return { crumbs: action === 'open' ? ['you', names[index]] : ['you'], total: 199e9, disk: [494e9, 274e9] as [number, number], items: names.map((n, i) => item(i, 'folder', n, `~/${n}`, sizes[i], false, 0, 0, n === 'Documents' ? 'protected' : '')) }
 }
+
+export const system = {
+  startup: () => ({
+    login: [{ name: 'Dropbox' }, { name: 'Raycast' }],
+    background: [
+      { id: 0, label: 'com.adobe.updater', folder: '~/Library/LaunchAgents', on: true, leftover: false },
+      { id: 1, label: 'com.oldvpn.helper', folder: '/Library/LaunchAgents', on: false, leftover: true },
+      { id: null, label: 'com.example.daemon', folder: '/Library/LaunchDaemons', on: true, leftover: false },
+    ],
+  }),
+  permissions: () => [
+    { name: 'Old Recorder', services: ['screen'], review: 'unused' as const },
+    { name: 'Zoom', services: ['accessibility', 'screen'], review: '' as const },
+    { name: 'Terminal', services: ['files'], review: '' as const },
+  ],
+  snapshots: () => ['2026-12-31-090000', '2026-12-30-210000', '2026-12-30-090000'],
+}

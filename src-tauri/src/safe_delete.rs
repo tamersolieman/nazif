@@ -246,6 +246,12 @@ fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
     OpenOptions::new().create(true).append(true).open(log)?.write_all(&line)
 }
 
+/// Records a removal done by macOS itself, such as a Time Machine snapshot.
+pub fn record(log: &Path, name: &str, outcome: &str) -> io::Result<()> {
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new() })
+}
+
 /// Newest first, one row per removal: the latest outcome, with the file list
 /// that was written before the removal started.
 pub fn read_log(log: &Path, limit: usize) -> io::Result<Vec<LogEntry>> {

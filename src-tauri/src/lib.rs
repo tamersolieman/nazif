@@ -3,6 +3,7 @@ pub mod files;
 pub mod lens;
 pub mod safe_delete;
 pub mod scan;
+pub mod system;
 pub mod walk;
 
 use safe_delete::{Guard, LogEntry};
@@ -244,6 +245,65 @@ fn allowed(area: &str, scan: &scan::Scan, mut ids: Vec<u32>) -> Vec<u32> {
     ids
 }
 
+/// Runs slow system work off the interface thread.
+async fn background<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn startup_items(app: tauri::AppHandle) -> Result<system::Startup, String> {
+    let home = home()?;
+    background(move || {
+        let (startup, agents) = system::startup(&home);
+        *app.state::<system::Listed>().0.lock().map_err(|e| e.to_string())? = agents;
+        Ok(startup)
+    })
+    .await
+}
+
+/// Names an item of the last list, never a label or path.
+#[tauri::command]
+async fn set_startup_item(app: tauri::AppHandle, id: usize, on: bool) -> Result<(), String> {
+    let home = home()?;
+    background(move || {
+        let agent = app.state::<system::Listed>().0.lock().map_err(|e| e.to_string())?.get(id).cloned();
+        system::set_agent(&home, &agent.ok_or("unknown item")?, on)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn app_permissions() -> Result<Vec<system::Permission>, String> {
+    let home = home()?;
+    background(move || system::permissions(&home)).await
+}
+
+#[tauri::command]
+fn open_privacy_pane(pane: String) -> Result<(), String> {
+    let url = system::pane(&pane).ok_or("unknown pane")?;
+    std::process::Command::new("/usr/bin/open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn snapshots() -> Result<Vec<String>, String> {
+    background(system::snapshots).await
+}
+
+#[tauri::command]
+async fn delete_snapshots(app: tauri::AppHandle, dates: Vec<String>, permanent_confirmed: bool) -> Result<usize, String> {
+    if !permanent_confirmed {
+        return Err("permanent removal needs confirmation".into());
+    }
+    let log = log_path(&app)?;
+    background(move || system::delete_snapshots(&dates, &log)).await
+}
+
+/// Returns "done", "cancelled" or "failed".
+#[tauri::command]
+async fn run_maintenance(task: String) -> Result<&'static str, String> {
+    background(move || system::maintain(&task)).await
+}
+
 #[tauri::command]
 fn removal_log(app: tauri::AppHandle) -> Result<Vec<LogEntry>, String> {
     safe_delete::read_log(&log_path(&app)?, 500).map_err(|e| e.to_string())
@@ -253,7 +313,9 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Scans::default())
         .manage(Lens::default())
-        .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, lens_view, reveal, removal_log])
+        .manage(system::Listed::default())
+        .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, lens_view, reveal, removal_log,
+            startup_items, set_startup_item, app_permissions, open_privacy_pane, snapshots, delete_snapshots, run_maintenance])
         .run(tauri::generate_context!())
         .expect("error while running Nazif");
 }

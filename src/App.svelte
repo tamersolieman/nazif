@@ -8,7 +8,11 @@
   import Apps from './lib/Apps.svelte'
   import Files from './lib/Files.svelte'
   import Space from './lib/Space.svelte'
-  import Tools from './lib/Tools.svelte'
+  import Tools, { type Tool } from './lib/Tools.svelte'
+  import Home from './lib/Home.svelte'
+  import Performance from './lib/Performance.svelte'
+  import Privacy from './lib/Privacy.svelte'
+  import Snapshots from './lib/Snapshots.svelte'
   import { cleanup, leftovers, uninstaller, type Area } from './lib/scan.svelte'
   import { space } from './lib/lens.svelte'
   import Settings from './lib/Settings.svelte'
@@ -21,13 +25,20 @@
   let focus = $state<Area>('junk')
   let filesTab = $state<'downloads' | 'large' | 'dupes'>('downloads')
   let appsTab = $state<'uninstaller' | 'leftovers'>('uninstaller')
+  let perfTab = $state<'tasks' | 'startup'>('tasks')
+  let perfStarted = $state(false)
+  let privacyStarted = $state(false)
+  let snapshotsOpen = $state(false)
   const sheet = $derived(
+    (page === 'performance' && perfStarted) || (page === 'privacy' && privacyStarted) ||
     page === 'settings' || page === 'files' || page === 'tools' || (page === 'cleanup' && cleanup.stage === 'review') ||
     (page === 'space' && space.view !== null) || (page === 'apps' && (uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')),
   )
   const onSky = $derived(!sheet)
 
-  function openTool(tool: 'ai' | 'leftovers' | 'duplicates') {
+  function openTool(tool: Tool) {
+    if (tool === 'snapshots') { snapshotsOpen = true; return }
+    if (tool === 'permissions') { privacyStarted = true; page = 'privacy'; return }
     if (tool === 'ai') return openCleanup('ai')
     if (tool === 'duplicates') { filesTab = 'dupes'; page = 'files' }
     else { appsTab = 'leftovers'; page = 'apps'; if (leftovers.stage === 'idle') leftovers.scan() }
@@ -86,13 +97,15 @@
     </SkyScreen>
   {:else}
     {#if page === 'home'}
-      <SkyScreen title={t('home.title')} lead={t('home.lead')}>
-        {#snippet actions()}
-          <button class="btn" onclick={() => openCleanup()}>{t('home.scan')}</button>
-          <span class={['status', { ok: access }]} role="status"><i aria-hidden="true">{access ? '✓' : '!'}</i>{t(access ? 'home.access.on' : 'home.access.off')}</span>
-          {#if !access}<button class="btn secondary" onclick={() => (step = 'permission')}>{t('home.access.fix')}</button>{/if}
-        {/snippet}
-      </SkyScreen>
+      <Home {access} onaccess={() => (step = 'permission')} oncleanup={() => (page = 'cleanup')}
+        onstartup={() => { perfTab = 'startup'; perfStarted = true; page = 'performance' }}
+        onprivacy={() => { privacyStarted = true; page = 'privacy' }} />
+    {:else if page === 'performance'}
+      <Performance bind:tab={perfTab} bind:started={perfStarted} />
+    {:else if page === 'privacy'}
+      <Privacy bind:started={privacyStarted} />
+    {:else if page === 'tools' && snapshotsOpen}
+      <Snapshots onback={() => (snapshotsOpen = false)} />
     {:else if page === 'cleanup'}
       <Cleanup {focus} onlog={showLog} />
     {:else if page === 'files'}
@@ -121,8 +134,4 @@
   b { flex: none; width: 36px; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: var(--sky-ac); color: var(--sky-on); }
   li strong { display: block; font-size: 17px; }
   li span { font-size: 14px; color: var(--sky-sub); }
-  /* A plain line of text, so it does not pass for a button. */
-  .status { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; font-weight: 700; color: var(--sky-sub); }
-  .status i { flex: none; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; background: var(--amb); color: #142f3f; }
-  .status.ok i { background: var(--ok); color: var(--bg); }
 </style>

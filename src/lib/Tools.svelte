@@ -1,7 +1,12 @@
+<script module lang="ts">
+  export type Tool = 'ai' | 'leftovers' | 'duplicates' | 'permissions' | 'snapshots'
+</script>
+
 <script lang="ts">
   import { t, type Key } from './prefs.svelte'
-  let { onopen }: { onopen: (tool: 'ai' | 'leftovers' | 'duplicates') => void } = $props()
+  let { onopen }: { onopen: (tool: Tool) => void } = $props()
   let query = $state('')
+  const open: string[] = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots']
   const tools = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar', 'assistant']
   const shown = $derived(tools.filter((id) => (t(`tool.${id}` as Key) + t(`tool.${id}.detail` as Key)).toLowerCase().includes(query.trim().toLowerCase())))
 </script>
@@ -16,7 +21,7 @@
       <section>
         <strong>{t(`tool.${id}` as Key)}</strong>
         <p>{t(`tool.${id}.detail` as Key)}</p>
-        {#if id === 'ai' || id === 'leftovers' || id === 'duplicates'}<button onclick={() => onopen(id)}>{t('tools.open')}</button>{:else}<em>{t('tools.later')}</em>{/if}
+        {#if open.includes(id)}<button onclick={() => onopen(id as Tool)}>{t('tools.open')}</button>{:else}<em>{t('tools.later')}</em>{/if}
       </section>
     {/each}
   </div>
