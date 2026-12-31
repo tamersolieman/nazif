@@ -1,0 +1,20 @@
+# Changelog
+
+What changed in each version of Nazif. The app shows the same notes under "What's new".
+
+## 0.2.0 (2026-12-31)
+
+- A new design, with its own colour for every section
+- Animated scan and clean
+- Space Lens shows your folders as bubbles
+- A History page with search, filters and restore, in place of the removal log
+- A bar with the version number, what changed, and a notice when a new version is ready
+
+## 0.1.0 (2026-12-31)
+
+- Cleanup of caches, logs, AI tool leftovers, mail attachments and the Trash
+- Downloads, large and old files, duplicates and similar photos
+- App uninstaller, leftovers and app updates
+- Space Lens, maintenance tasks and startup items
+- App permissions, privacy items, Time Machine snapshots and screen cleaning
+- Menu bar item, Arabic and English, light and dark

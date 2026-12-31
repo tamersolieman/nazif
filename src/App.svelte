@@ -21,6 +21,7 @@
   import { space } from './lib/lens.svelte'
   import Settings from './lib/Settings.svelte'
   import Backdrop from './lib/Backdrop.svelte'
+  import VersionBar from './lib/VersionBar.svelte'
   import Hero from './lib/Hero.svelte'
   import History from './lib/History.svelte'
   import type { Kind } from './lib/art'
@@ -142,13 +143,14 @@
       <Settings />
     {/if}
   </div>
+  <VersionBar />
   {#if wiping}<ScreenClean onexit={() => (wiping = false)} />{/if}
 </main>
 
 <style>
   main { position: relative; height: 100%; }
   .drag { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 1; }
-  .stage { position: absolute; top: 92px; left: 0; right: 0; bottom: 0; z-index: 2; }
+  .stage { position: absolute; top: 92px; left: 0; right: 0; bottom: 34px; z-index: 2; }
   ol { list-style: none; margin: 0; padding: 0; }
   li { display: flex; align-items: center; gap: 16px; min-height: 80px; border-bottom: 1px solid var(--hair); }
   li:last-child { border-bottom: 0; }

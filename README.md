@@ -12,3 +12,13 @@ npm run app     # build, sign and install to /Applications/Nazif.app
 
 Signing uses the certificate named in `APPLE_SIGNING_IDENTITY` (default `Shush Local Dev`).
 Keep the same certificate, or macOS will ask for Full Disk Access again.
+
+## A new version
+
+1. Put the new number in `package.json` and `src-tauri/Cargo.toml`.
+2. Add the notes to `src/changelog.json` (Arabic and English) and `CHANGELOG.md`. `npm test` checks they agree.
+
+The app can also announce a newer version. That is switched off until there is a public download page:
+build with `NAZIF_UPDATE_URL` set to the https address of a file like
+`{"version":"0.3.0","url":"https://example.com/download"}`. Copies built without it contact nothing,
+so people only get notices if the version they installed was built with the address.

@@ -101,6 +101,23 @@ fn fetch(url: &str) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Where Nazif looks for its own newer version: a small JSON file such as
+/// {"version":"0.3.0","url":"https://example.com/download"}.
+/// Not set until there is a public download page, and then nothing is contacted.
+const RELEASES: Option<&str> = option_env!("NAZIF_UPDATE_URL");
+
+/// The newer version and where to download it, if the release file names one.
+fn release(json: &str, current: &str) -> Option<(String, String)> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let (version, url) = (value["version"].as_str()?, value["url"].as_str()?);
+    let plain = !version.is_empty() && version.len() < 20 && version.chars().all(|c| c.is_ascii_digit() || c == '.');
+    (plain && url.starts_with("https://") && newer(version, current)).then(|| (version.to_string(), url.to_string()))
+}
+
+pub fn own_release(current: &str) -> Option<(String, String)> {
+    release(&fetch(RELEASES?)?, current)
+}
+
 struct Feed {
     app: PathBuf,
     name: String,
@@ -174,6 +191,16 @@ mod tests {
         let feed = r#"<rss><item><enclosure sparkle:shortVersionString="1.2"/></item><item><sparkle:shortVersionString>1.10</sparkle:shortVersionString></item>
             <item><sparkle:channel>beta</sparkle:channel><sparkle:shortVersionString>9.0</sparkle:shortVersionString></item></rss>"#;
         assert_eq!(latest(feed).as_deref(), Some("1.10"));
+    }
+
+    #[test]
+    fn only_a_newer_release_with_a_safe_address_is_announced() {
+        let file = |v: &str, u: &str| format!(r#"{{"version":"{v}","url":"{u}"}}"#);
+        assert_eq!(release(&file("0.3.0", "https://a.example/d"), "0.2.0"), Some(("0.3.0".into(), "https://a.example/d".into())));
+        assert_eq!(release(&file("0.2.0", "https://a.example/d"), "0.2.0"), None);
+        assert_eq!(release(&file("0.3.0", "file:///Applications/x.app"), "0.2.0"), None);
+        assert_eq!(release(&file("0.3.0 <b>", "https://a.example/d"), "0.2.0"), None);
+        assert_eq!(release("not json", "0.2.0"), None);
     }
 
     #[test]

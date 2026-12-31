@@ -389,6 +389,28 @@ async fn update_app(app: tauri::AppHandle, id: usize) -> Result<(), String> {
     .await
 }
 
+/// The download address of a newer Nazif, kept here so the screen never passes one in.
+#[derive(Default)]
+struct Release(std::sync::Mutex<Option<String>>);
+
+#[tauri::command]
+async fn app_update(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    background(move || {
+        let found = updates::own_release(&app.package_info().version.to_string());
+        let (version, url) = found.unzip();
+        *app.state::<Release>().0.lock().map_err(|e| e.to_string())? = url;
+        Ok(version)
+    })
+    .await
+}
+
+#[tauri::command]
+fn open_app_update(release: tauri::State<Release>) -> Result<(), String> {
+    let url = release.0.lock().map_err(|e| e.to_string())?.clone().ok_or("no update")?;
+    std::process::Command::new("/usr/bin/open").arg(url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn set_menu_bar(app: tauri::AppHandle, labels: Option<tray::Labels>) -> Result<(), String> {
     tray::set(&app, labels).map_err(|e| e.to_string())
@@ -439,6 +461,7 @@ pub fn run() {
         .manage(privacy::Listed::default())
         .manage(updates::Listed::default())
         .manage(tray::State::default())
+        .manage(Release::default())
         // With the menu bar item on, closing the window only hides it.
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -450,7 +473,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, lens_view, reveal, removal_log,
             startup_items, set_startup_item, app_permissions, open_privacy_pane, snapshots, delete_snapshots, run_maintenance,
-            privacy_traces, clear_traces, thumbnail, check_updates, update_app, set_menu_bar, restore_item, export_log])
+            privacy_traces, clear_traces, thumbnail, check_updates, update_app, set_menu_bar, restore_item, export_log,
+            app_update, open_app_update])
         .build(tauri::generate_context!())
         .expect("error while running Nazif")
         .run(|app, event| {

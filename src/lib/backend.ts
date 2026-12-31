@@ -52,3 +52,6 @@ export const updateApp = async (id: number) => { if (isTauri()) await invoke('up
 export const setMenuBar = async (labels: Record<string, string> | null) => { if (isTauri()) await invoke('set_menu_bar', { labels }) }
 export const restoreItem = async (time: number, path: string) => { if (isTauri()) await invoke('restore_item', { time, path }) }
 export const exportLog = async () => { if (isTauri()) await invoke('export_log') }
+/** A newer version of Nazif, if the release file names one. Failing to check is not an error. */
+export const appUpdate = async (): Promise<string | null> => (isTauri() ? invoke<string | null>('app_update').catch(() => null) : null)
+export const openAppUpdate = async () => { if (isTauri()) await invoke('open_app_update') }

@@ -329,5 +329,10 @@
   "review.found": "وجدنا {size}",
   "smart.found": "سماؤك جاهزة للصفاء. هذا ما وجدناه:",
   "top.lang": "تغيير اللغة",
-  "top.theme": "بدّل بين الفاتح والداكن"
+  "top.theme": "بدّل بين الفاتح والداكن",
+  "version.label": "الإصدار {v}",
+  "version.news": "ما الجديد",
+  "version.ready": "الإصدار {v} متاح الآن",
+  "version.get": "تنزيل",
+  "version.close": "إغلاق"
 }

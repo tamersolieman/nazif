@@ -9,7 +9,7 @@
   } = $props()
 </script>
 
-<article class="card in" class:narrow={span < 4} style="--i:{i};grid-column:span {span};grid-row:span {rows}">
+<article class={['card', 'in', { narrow: span < 4 }]} style="--i:{i};grid-column:span {span};grid-row:span {rows}">
   <div class="art"><Icon kind={icon} /></div>
   <div class="name">{name}</div>
   <div class="row">

@@ -329,5 +329,10 @@
   "review.found": "{size} found",
   "smart.found": "Your sky is ready to clear. Here is what we found:",
   "top.lang": "Switch language",
-  "top.theme": "Switch light or dark"
+  "top.theme": "Switch light or dark",
+  "version.label": "Version {v}",
+  "version.news": "What's new",
+  "version.ready": "Version {v} is ready",
+  "version.get": "Download",
+  "version.close": "Close"
 }

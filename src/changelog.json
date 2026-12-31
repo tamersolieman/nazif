@@ -1,0 +1,40 @@
+[
+  {
+    "version": "0.2.0",
+    "date": "2026-12-31",
+    "en": [
+      "A new design, with its own colour for every section",
+      "Animated scan and clean",
+      "Space Lens shows your folders as bubbles",
+      "A History page with search, filters and restore, in place of the removal log",
+      "A bar with the version number, what changed, and a notice when a new version is ready"
+    ],
+    "ar": [
+      "تصميم جديد، ولكل قسم لونه الخاص",
+      "حركة أثناء الفحص والتنظيف",
+      "خريطة المساحة تعرض مجلداتك على هيئة فقاعات",
+      "صفحة سجلّ فيها بحث وتصفية واستعادة، بدل سجلّ الإزالة",
+      "شريط فيه رقم الإصدار وما الذي تغيّر، وتنبيه عند توفّر إصدار جديد"
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-31",
+    "en": [
+      "Cleanup of caches, logs, AI tool leftovers, mail attachments and the Trash",
+      "Downloads, large and old files, duplicates and similar photos",
+      "App uninstaller, leftovers and app updates",
+      "Space Lens, maintenance tasks and startup items",
+      "App permissions, privacy items, Time Machine snapshots and screen cleaning",
+      "Menu bar item, Arabic and English, light and dark"
+    ],
+    "ar": [
+      "تنظيف الكاش والسجلات ومخلّفات أدوات الذكاء الاصطناعي ومرفقات البريد وسلة المهملات",
+      "التنزيلات والملفات الكبيرة والقديمة والمكررة والصور المتشابهة",
+      "إزالة التطبيقات وبقاياها وتحديثاتها",
+      "خريطة المساحة ومهام الصيانة وعناصر بدء التشغيل",
+      "أذونات التطبيقات وآثار التصفح ولقطات Time Machine وتنظيف الشاشة",
+      "أيقونة في شريط القوائم، بالعربية والإنجليزية، فاتح وداكن"
+    ]
+  }
+]
