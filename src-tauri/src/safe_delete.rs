@@ -180,22 +180,31 @@ fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
     OpenOptions::new().create(true).append(true).open(log)?.write_all(&line)
 }
 
-/// Newest first, one row per removal (the latest outcome wins).
+/// Newest first, one row per removal: the latest outcome, with the file list
+/// that was written before the removal started.
 pub fn read_log(log: &Path, limit: usize) -> io::Result<Vec<LogEntry>> {
     let text = match fs::read_to_string(log) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    let mut seen = std::collections::HashSet::new();
-    Ok(text
-        .lines()
-        .rev()
-        .filter_map(|l| serde_json::from_str::<LogEntry>(l).ok())
-        .filter(|e| seen.insert((e.time, e.path.clone())))
-        .take(limit)
-        .map(|e| LogEntry { files: Vec::new(), ..e })
-        .collect())
+    let mut rows: Vec<LogEntry> = Vec::new();
+    let mut at = std::collections::HashMap::new();
+    for entry in text.lines().filter_map(|l| serde_json::from_str::<LogEntry>(l).ok()) {
+        match at.get(&(entry.time, entry.path.clone())) {
+            Some(&i) => rows[i as usize].outcome = entry.outcome,
+            None => {
+                at.insert((entry.time, entry.path.clone()), rows.len());
+                rows.push(entry);
+            }
+        }
+    }
+    rows.reverse();
+    rows.truncate(limit);
+    for row in &mut rows {
+        row.files.truncate(200);
+    }
+    Ok(rows)
 }
 
 pub fn move_to_trash(path: &Path) -> io::Result<()> {
@@ -399,5 +408,18 @@ mod tests {
         let fake_trash = |p: &Path| fs::rename(p, f.path("trashed"));
         assert_eq!(remove(&f.guard(), &plan, &[0], Mode::Trash, &f.log(), &fake_trash), vec![(0, Outcome::Removed)]);
         assert!(f.path("trashed/a.bin").exists());
+    }
+
+    /// Uses the real Trash, so it only runs when asked: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_real_trash_accepts_a_file() {
+        let f = Fake::new("realtrash");
+        let name = format!("nazif-trash-check-{}.txt", std::process::id());
+        f.file(&name);
+        move_to_trash(&f.path(&name)).unwrap();
+        assert!(!f.path(&name).exists());
+        let in_trash = PathBuf::from(std::env::var("HOME").unwrap()).join(".Trash").join(&name);
+        let _ = fs::remove_file(in_trash);
     }
 }

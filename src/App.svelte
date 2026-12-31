@@ -4,6 +4,10 @@
   import { apply, prefs, t } from './lib/prefs.svelte'
   import type { Page } from './lib/pages'
   import Choices from './lib/Choices.svelte'
+  import Cleanup from './lib/Cleanup.svelte'
+  import Downloads from './lib/Downloads.svelte'
+  import Tools from './lib/Tools.svelte'
+  import { cleanup, type Area } from './lib/scan.svelte'
   import Settings from './lib/Settings.svelte'
   import SkyScreen from './lib/SkyScreen.svelte'
   import TopBar from './lib/TopBar.svelte'
@@ -11,6 +15,16 @@
   let step = $state<'welcome' | 'permission' | 'app'>(prefs.onboarded ? 'app' : 'welcome')
   let page = $state<Page>('home')
   let access = $state(false)
+  let focus = $state<Area>('junk')
+  const onSky = $derived(page !== 'settings' && page !== 'files' && page !== 'tools' && !(page === 'cleanup' && cleanup.stage === 'review'))
+
+  // The removal log lives in Settings.
+  const showLog = () => (page = 'settings')
+  function openCleanup(area: Area = 'junk') {
+    focus = area
+    page = 'cleanup'
+    if (cleanup.stage !== 'review') cleanup.scan()
+  }
 
   apply()
 
@@ -59,16 +73,23 @@
     {#if page === 'home'}
       <SkyScreen title={t('home.title')} lead={t('home.lead')}>
         {#snippet actions()}
+          <button class="btn" onclick={() => openCleanup()}>{t('home.scan')}</button>
           <span class={['status', { ok: access }]} role="status"><i aria-hidden="true">{access ? '✓' : '!'}</i>{t(access ? 'home.access.on' : 'home.access.off')}</span>
-          {#if !access}<button class="btn" onclick={() => (step = 'permission')}>{t('home.access.fix')}</button>{/if}
+          {#if !access}<button class="btn secondary" onclick={() => (step = 'permission')}>{t('home.access.fix')}</button>{/if}
         {/snippet}
       </SkyScreen>
+    {:else if page === 'cleanup'}
+      <Cleanup {focus} onlog={showLog} />
+    {:else if page === 'files'}
+      <Downloads onlog={showLog} />
+    {:else if page === 'tools'}
+      <Tools onai={() => openCleanup('ai')} />
     {:else if page === 'settings'}
       <Settings />
     {:else}
       <SkyScreen title={t('soon.title')} lead={t('soon.lead')} />
     {/if}
-    <TopBar bind:page onSky={page !== 'settings'} />
+    <TopBar bind:page {onSky} />
   {/if}
 </main>
 
