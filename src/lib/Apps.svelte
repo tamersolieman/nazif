@@ -3,6 +3,7 @@
   import Confirm from './Confirm.svelte'
   import Done from './Done.svelte'
   import Footer from './Footer.svelte'
+  import SelectAll from './SelectAll.svelte'
   import SkyScreen from './SkyScreen.svelte'
   import { fill, isolate, leftovers, size, total, uninstaller } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
@@ -62,6 +63,9 @@
         {#if current}
           <div class="scroll">
             <h2>{fill('uninstall.files', { name: current.label })}</h2>
+            <!-- The app itself stays ticked, so only its other files are counted. -->
+            <SelectAll count={files.length - 1} picked={files.filter((i) => i.rule !== 'app' && i.selected).length}
+              onchange={(on) => { for (const i of files) if (i.rule !== 'app') i.selected = on }} />
             {#each files as item (item.id)}
               <div class="item">
                 <!-- The app itself is what is being uninstalled, so it stays ticked. -->
@@ -79,6 +83,7 @@
         {/if}
       </div>
     {:else}
+      <SelectAll count={leftovers.items.length} picked={chosen.length} onchange={(on) => { for (const i of leftovers.items) i.selected = on }} />
       <div class="scroll">
         {#each leftovers.items as item (item.id)}
           <div class="item">

@@ -84,3 +84,11 @@ export const large = new Session(['large'])
 export const dupes = new Session(['dupes'])
 export const uninstaller = new Session(['apps'])
 export const leftovers = new Session(['leftovers'])
+
+/** Ticks every extra copy and leaves one in each set, or clears them all. */
+export function selectDuplicates(groups: Item[][], on: boolean) {
+  for (const group of groups) {
+    const keep = group.find((i) => !i.selected && i.note === 'kept') ?? group.find((i) => !i.selected) ?? group[0]
+    for (const i of group) i.selected = on && i !== keep
+  }
+}

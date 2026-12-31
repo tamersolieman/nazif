@@ -191,5 +191,6 @@
   "space.reveal": "إظهار في Finder",
   "space.empty": "هذا المجلد فارغ.",
   "confirm.items": "العناصر: {n}",
-  "tabs.label": "طرق العرض"
+  "tabs.label": "طرق العرض",
+  "select.all": "تحديد الكل"
 }

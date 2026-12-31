@@ -191,5 +191,6 @@
   "space.reveal": "Show in Finder",
   "space.empty": "This folder is empty.",
   "confirm.items": "Items: {n}",
-  "tabs.label": "Views"
+  "tabs.label": "Views",
+  "select.all": "Select all"
 }

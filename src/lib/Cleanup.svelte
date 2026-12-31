@@ -2,6 +2,7 @@
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
   import Footer from './Footer.svelte'
+  import SelectAll from './SelectAll.svelte'
   import SkyScreen from './SkyScreen.svelte'
   import { cleanup, fill, junkAreas, size, total, type Area, type Item } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
@@ -67,6 +68,7 @@
     </div>
     <div class="columns">
       <div class="cats">
+        <SelectAll count={cleanup.items.length} picked={chosen.length} onchange={(on) => set(cleanup.items, on)} />
         {#each junkAreas as a}
           <div class={['cat', { current: area === a }]}>
             <Check on={all(inArea(a))} mixed={some(inArea(a))} label={cat(a)} onchange={(on) => set(inArea(a), on)} />

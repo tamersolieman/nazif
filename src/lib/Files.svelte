@@ -3,7 +3,8 @@
   import Confirm from './Confirm.svelte'
   import Done from './Done.svelte'
   import Footer from './Footer.svelte'
-  import { downloads, dupes, fill, large, size, total, type Item } from './scan.svelte'
+  import SelectAll from './SelectAll.svelte'
+  import { downloads, dupes, fill, large, selectDuplicates, size, total, type Item } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
 
   type Tab = 'downloads' | 'large' | 'dupes'
@@ -30,6 +31,13 @@
 
   const groups = $derived([...new Set(dupes.items.map((i) => i.group))].map((g) => dupes.items.filter((i) => i.group === g)))
   const lastKept = (item: Item, group: Item[]) => !item.selected && group.filter((i) => !i.selected).length === 1
+  // The rows on screen. In Duplicates one copy of each set is not tickable.
+  const rows = $derived(tab === 'large' ? shown : session.items)
+  const tickable = $derived(tab === 'dupes' ? dupes.items.length - groups.length : rows.length)
+  function selectAll(on: boolean) {
+    if (tab === 'dupes') selectDuplicates(groups, on)
+    else for (const i of rows) i.selected = on
+  }
   const folder = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
   const heading = { downloads: 'downloads.title', large: 'large.title', dupes: 'dupes.title' } as const
   const lead = { downloads: 'downloads.lead', large: 'large.lead', dupes: 'dupes.lead' } as const
@@ -52,6 +60,9 @@
         <button aria-pressed={kind === k} onclick={() => (kind = kind === k ? null : k)}>{t(`large.${k}`)}</button>
       {/each}
     </div>
+  {/if}
+  {#if session.stage === 'review'}
+    <SelectAll count={tickable} picked={rows.filter((i) => i.selected).length} onchange={selectAll} />
   {/if}
   <div class="scroll">
     {#if busy}

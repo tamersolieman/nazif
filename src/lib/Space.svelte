@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
+  import SelectAll from './SelectAll.svelte'
   import SkyScreen from './SkyScreen.svelte'
   import { reveal } from './backend'
   import { fill, isolate, size } from './scan.svelte'
@@ -16,6 +17,7 @@
   $effect(() => { view; selected = [] })
   const items = $derived(view?.items ?? [])
   const chosen = $derived(items.filter((i) => selected.includes(i.id)))
+  const tickable = $derived(items.filter((i) => i.note !== 'protected'))
   const chosenBytes = $derived(chosen.reduce((n, i) => n + i.bytes, 0))
 
   const blocks = $derived.by(() => {
@@ -65,7 +67,9 @@
           </button>
         {/each}
       </div>
-      <div class="scroll side">
+      <div class="side">
+        <SelectAll count={tickable.length} picked={chosen.length} onchange={(on) => (selected = on ? tickable.map((i) => i.id) : [])} />
+        <div class="scroll">
         {#each items as item (item.id)}
           <div class="item">
             {#if item.note === 'protected'}
@@ -80,6 +84,7 @@
         {:else}
           <p class="note">{t('space.empty')}</p>
         {/each}
+        </div>
       </div>
     </div>
     <footer>
@@ -115,7 +120,7 @@
   .c1 { background: color-mix(in srgb, var(--ac) 45%, var(--bg)); color: var(--tx); }
   .c2 { background: color-mix(in srgb, var(--ac) 24%, var(--bg)); color: var(--tx); }
   .c3 { background: var(--line); color: var(--tx); }
-  .side { flex: none; width: 330px; }
+  .side { flex: none; width: 330px; min-height: 0; display: flex; flex-direction: column; }
   .item { min-height: 48px; }
   .item i { width: 22px; font-style: normal; font-size: 12px; text-align: center; }
   .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
