@@ -7,10 +7,13 @@ fn home() -> Result<std::path::PathBuf, String> {
     std::env::var_os("HOME").map(Into::into).ok_or_else(|| "HOME is not set".into())
 }
 
-/// The TCC database can only be opened by apps that have Full Disk Access.
+/// Places macOS only lets an app read once it has Full Disk Access. Not every Mac
+/// has every one of them, so any that opens is enough.
 #[tauri::command]
 fn has_full_disk_access() -> bool {
-    home().is_ok_and(|h| std::fs::File::open(h.join("Library/Application Support/com.apple.TCC/TCC.db")).is_ok())
+    let Ok(home) = home() else { return false };
+    std::fs::File::open("/Library/Application Support/com.apple.TCC/TCC.db").is_ok()
+        || ["Library/Safari", "Library/Mail", "Library/Messages"].iter().any(|p| std::fs::read_dir(home.join(p)).is_ok())
 }
 
 #[tauri::command]

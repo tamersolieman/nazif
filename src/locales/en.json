@@ -15,7 +15,7 @@
   "perm.open": "Open Settings",
   "perm.later": "Later",
   "perm.step1": "Open System Settings", "perm.step1.detail": "Privacy & Security, then Full Disk Access",
-  "perm.step2": "Turn on Nazif", "perm.step2.detail": "Not in the list? Press + and pick it from Applications in your home folder",
+  "perm.step2": "Turn on Nazif", "perm.step2.detail": "Not in the list? Press + and pick it from the Applications folder",
   "perm.step3": "Come back here", "perm.step3.detail": "Nazif notices the change by itself",
   "home.title": "A calm sky\nfor your Mac",
   "home.lead": "The foundation is ready. Scanning arrives in the next phase.",
