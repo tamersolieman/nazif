@@ -289,6 +289,11 @@ try {
   // What the background costs while Nazif just sits there.
   const processor = () => Number(execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Process nazif,msedgewebview2 | Measure-Object CPU -Sum).Sum']).toString().trim())
   await run(`document.querySelectorAll('.tab')[0].click()`)
+  // Windows Server ships with animations off, which would measure nothing.
+  console.log('Animations off in Windows:', await run(`matchMedia('(prefers-reduced-motion: reduce)').matches`))
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+  await send('Page.bringToFront')
+  console.log('Running animations:', await run(`document.getAnimations().filter((a) => a.playState === 'running').length`))
   for (const calm of [false, true]) {
     await run(`document.documentElement.classList.toggle('calm', ${calm})`)
     await wait(8000)
