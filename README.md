@@ -18,9 +18,11 @@ Keep the same certificate, or macOS will ask for Full Disk Access again.
 Screens are shared. `src-tauri/src/shared` is built everywhere, `mac` and `win` only on their own
 system. Labels that name Mac things are replaced by `src/locales/windows.*.json`, and
 `tauri.windows.conf.json` sets the window and installer. Windows has its own removal engine in `src-tauri/src/win`: protected folders, the Recycle Bin
-(an item Windows would delete for good is left where it is), the same history and restore. So far
-Home, Cleanup, Files, Organize, Space, History and Settings work. Organize and Space use the
-same journal and screens as the Mac; what differs is in `win/organize_os.rs` and `win/lens.rs`.
+(an item Windows would delete for good is left where it is), the same history and restore. Every section works. Organize and
+Space use the same journal and screens as the Mac; what differs is in `win/organize_os.rs` and
+`win/lens.rs`. Programs are removed only by their own uninstallers (`win/apps.rs`), updates come
+from winget, and the only things deleted for good are the Recycle Bin and chosen browsing traces.
+The icon by the clock is not built yet.
 
 GitHub builds the installer, installs it and tries it (`.github/workflows/windows.yml`); the
 installer and screenshots are in the run's `nazif-windows` download. Windows will warn about an
