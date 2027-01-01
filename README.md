@@ -11,9 +11,10 @@ Both buttons give the latest release.
 
 - **Mac** (Apple silicon): open the DMG and drag Nazif to Applications. It is not notarized, so if macOS
   blocks it, choose Open Anyway in System Settings, Privacy & Security.
-- **Windows**: an early test version. Home, Cleanup, Files, Organize, Space, History and Settings work. Files go to the
-  Recycle Bin and can be restored from History; emptying the Recycle Bin is permanent. It is not signed,
-  so if Windows warns you, choose More info, then Run anyway.
+- **Windows**: an early test version. All sections work; the icon by the clock is still to come. Files go to
+  the Recycle Bin and can be restored from History. Uninstalling a program, clearing browsing traces and
+  emptying the Recycle Bin cannot be undone. It is not signed, so if Windows warns you, choose More info,
+  then Run anyway.
 
 ## Run it
 
