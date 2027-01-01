@@ -4,7 +4,7 @@ A personal Mac cleaner app built with Tauri 2. Mac first, Windows later.
 
 ## Download
 
-[![Download for Mac](docs/download-mac.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif.dmg)
+[![Download for macOS](docs/download-mac.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif.dmg)
 [![Download for Windows](docs/download-windows.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif-Windows-setup.exe)
 
 Both buttons give the latest release.
