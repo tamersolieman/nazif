@@ -2,6 +2,18 @@
 
 A personal Mac cleaner app built with Tauri 2. Mac first, Windows later.
 
+## Download
+
+[![Download for Mac](docs/download-mac.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif.dmg)
+[![Download for Windows](docs/download-windows.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif-Windows-setup.exe)
+
+Both buttons give the latest release.
+
+- **Mac** (Apple silicon): open the DMG and drag Nazif to Applications. It is not notarized, so if macOS
+  blocks it, choose Open Anyway in System Settings, Privacy & Security.
+- **Windows**: an early test version. Only Home and Settings work, and nothing is scanned or removed.
+  It is not signed, so if Windows warns you, choose More info, then Run anyway.
+
 ## Run it
 
 ```sh
@@ -22,3 +34,9 @@ The app can also announce a newer version. That is switched off until there is a
 build with `NAZIF_UPDATE_URL` set to the https address of a file like
 `{"version":"0.3.0","url":"https://example.com/download"}`. Copies built without it contact nothing,
 so people only get notices if the version they installed was built with the address.
+
+## Releasing
+
+Attach both installers to every release, with exactly these names, or the download buttons break:
+`Nazif.dmg` (`npx tauri build --bundles dmg`, signed as above) and `Nazif-Windows-setup.exe` (the
+setup file from the Windows build on GitHub).
