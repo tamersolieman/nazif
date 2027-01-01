@@ -47,7 +47,7 @@
       {/each}
     {/snippet}
     <header>
-      <div><h1>{t(`apps.${tab}`)}</h1><p>{tab !== 'updates' && session.failed ? t('scan.failed') : t(tab === 'uninstaller' ? 'uninstall.lead' : tab === 'leftovers' ? 'leftovers.lead' : 'updates.lead')}</p></div>
+      <div><h1>{t(`apps.${tab}`)}</h1><p>{tab !== 'updates' && session.failed ? t('scan.failed') : tab !== 'updates' && session.blocked ? t('uninstall.running') : t(tab === 'uninstaller' ? 'uninstall.lead' : tab === 'leftovers' ? 'leftovers.lead' : 'updates.lead')}</p></div>
       {#if tab === 'updates'}
         <button class="pill" disabled={updates.busy} onclick={() => updates.check()}>{t('scan.again')}</button>
       {:else}

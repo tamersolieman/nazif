@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { Item } from './sorting'
 
-export type LogEntry = { time: number; path: string; bytes: number; mode: 'trash' | 'permanent'; outcome: 'started' | 'removed' | 'failed' | 'restored' | 'emptied'; files: string[]; trashed?: string }
+export type LogEntry = { time: number; path: string; bytes: number; mode: 'trash' | 'permanent'; outcome: 'started' | 'removed' | 'failed' | 'restored' | 'emptied'; files: string[]; count?: number; repeat?: boolean; trashed?: string }
 export type Found = { id: number; rule: string; name: string; path: string; bytes: number; files: number; days: number; selected: boolean; group: number; label: string; note: string }
 export type LensView = { crumbs: string[]; total: number; disk: [number, number]; items: Found[] }
 export type Done = { area: string; id: number; removed: boolean; running: boolean }

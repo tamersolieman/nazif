@@ -32,3 +32,11 @@ test('folder names follow the language and stay safe', () => {
   assert.equal(cleanName('../a/b:c '), '-a-b-c')
   assert.deepEqual(inOrder(['other', 'month:2025-01', 'invoices', 'group:Mrn', 'month:2026-01']), ['invoices', 'group:Mrn', 'other', 'month:2026-01', 'month:2025-01'])
 })
+
+test('a typed folder name is one the app accepts', () => {
+  assert.equal(cleanName('. Photos'), 'Photos')
+  assert.equal(cleanName('a'.repeat(49) + ' b'), 'a'.repeat(49))
+  assert.equal(cleanName('Apps.app'), 'Apps')
+  assert.equal(cleanName('Old.bundle.app'), 'Old')
+  assert.equal(cleanName(' .. '), '')
+})

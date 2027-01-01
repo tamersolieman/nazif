@@ -3,9 +3,10 @@
   import Icon from './Icon.svelte'
   import type { Kind } from './art'
   import { burst } from './fx'
-  let { title, lead, kind = 'home', children }: { title: string; lead: string; kind?: Kind; children?: Snippet } = $props()
+  let { title, lead, kind = 'home', party = true, children }: { title: string; lead: string; kind?: Kind; party?: boolean; children?: Snippet } = $props()
   let art: HTMLDivElement
   onMount(() => {
+    if (!party) return
     const timer = setTimeout(() => { const r = art.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2) }, 250)
     return () => clearTimeout(timer)
   })

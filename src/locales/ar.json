@@ -443,5 +443,8 @@
   "trash.working": "نُفرغ السلة…",
   "trash.done": "أُفرغت السلة. تحرّر {size}.",
   "trash.left": "تعذّر حذف بعض العناصر: {n}",
-  "history.emptied": "حُذف من السلة"
+  "history.emptied": "حُذف من السلة",
+  "done.none": "لم يُحذف شيء",
+  "organize.nothing": "لم يُنقل شيء",
+  "history.export.failed": "تعذّر تصدير السجل."
 }

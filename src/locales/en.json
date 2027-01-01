@@ -443,5 +443,8 @@
   "trash.working": "Emptying the Trash…",
   "trash.done": "Trash emptied. {size} freed.",
   "trash.left": "Some items could not be deleted: {n}",
-  "history.emptied": "Emptied from Trash"
+  "history.emptied": "Emptied from Trash",
+  "done.none": "Nothing was removed",
+  "organize.nothing": "Nothing was moved",
+  "history.export.failed": "The history could not be exported."
 }

@@ -1,4 +1,4 @@
-// One main colour per section, from the Tamer Soliman design system.
+// One main colour per section, from the Tamer Solieman design system.
 // rose, indigo, teal, cocoa and violet are additions chosen to sit beside it.
 export const MAIN = {
   home: '#2e739e', // blue-600

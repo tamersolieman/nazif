@@ -14,7 +14,7 @@ export const size = (bytes: number) => {
 }
 /** A number or size stays left to right inside Arabic text. */
 export const fill = (key: Key, values: Record<string, string | number>) =>
-  Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, prefs.lang === 'ar' ? `\u2066${v}\u2069` : String(v)), t(key))
+  Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, () => (prefs.lang === 'ar' ? `\u2066${v}\u2069` : String(v))), t(key))
 
 /** Keeps a path or name in its own direction inside a sentence. */
 export const isolate = (v: string) => `\u2068${v}\u2069`
@@ -25,7 +25,9 @@ export class Session {
   stage = $state<'idle' | 'scanning' | 'review' | 'working' | 'done'>('idle')
   step = $state(0)
   failed = $state(false)
-  result = $state({ freed: 0, moved: 0, skipped: 0, running: false, rows: [] as [Key, number][] })
+  /** Nothing was removed because the app is open. */
+  blocked = $state(false)
+  result = $state({ freed: 0, moved: 0, removed: 0, skipped: 0, running: false, rows: [] as [Key, number][] })
 
   constructor(readonly areas: readonly Area[]) {}
 
@@ -34,7 +36,7 @@ export class Session {
   async scan() {
     if (this.stage === 'scanning' || this.stage === 'working') return
     this.stage = 'scanning'
-    this.failed = false
+    this.failed = this.blocked = false
     this.items = []
     try {
       const found: Item[] = []
@@ -55,14 +57,21 @@ export class Session {
     if (this.stage !== 'review' || !chosen.length) return
     const picks: Pick[] = this.areas.map((area) => ({ area, ids: chosen.filter((i) => i.area === area).map((i) => i.id) })).filter((p) => p.ids.length)
     this.stage = 'working'
+    this.blocked = false
     try {
       const done = await removeItems(picks, picks.some((p) => p.area === 'trash'))
       const removed = chosen.filter((i) => done.some((d) => d.removed && d.area === i.area && d.id === i.id))
+      if (!removed.length && done.some((d) => d.running)) {
+        this.blocked = true
+        this.stage = 'review'
+        return
+      }
       const rows = new Map<Key, number>()
       for (const i of removed) rows.set(`rule.${i.rule}` as Key, (rows.get(`rule.${i.rule}` as Key) ?? 0) + i.bytes)
       this.result = {
         freed: total(removed.filter((i) => i.area === 'trash')),
         moved: total(removed.filter((i) => i.area !== 'trash')),
+        removed: removed.length,
         skipped: chosen.length - removed.length,
         rows: [...rows],
         running: done.some((d) => d.running),

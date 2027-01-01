@@ -1,11 +1,29 @@
 [
   {
+    "version": "0.3.1",
+    "date": "2027-01-01",
+    "en": [
+      "Empty Trash now also removes empty files, empty folders and shortcuts",
+      "Folder names you type are tidied so the move cannot fail on them",
+      "History counts emptied items once, shows the real number of files, and stays small",
+      "A failed uninstall or move no longer celebrates, and the app list stays",
+      "Fixes to the exported history, the menu bar, the update list and names containing $"
+    ],
+    "ar": [
+      "إفراغ السلة يحذف الآن الملفات والمجلدات الفارغة والاختصارات أيضاً",
+      "تُصحَّح أسماء المجلدات التي تكتبها فلا يفشل النقل بسببها",
+      "يحسب السجل المحذوف من السلة مرة واحدة، ويعرض العدد الحقيقي للملفات، ويبقى صغيراً",
+      "لا احتفال عند فشل الإزالة أو النقل، وتبقى قائمة التطبيقات",
+      "إصلاحات في تصدير السجل وشريط القوائم وقائمة التحديثات والأسماء التي تحوي $"
+    ]
+  },
+  {
     "version": "0.3.0",
     "date": "2027-01-01",
     "en": [
       "A new Organize tab: Nazif suggests folders for Downloads, Documents, Desktop or a folder you pick, moves only after you approve, and can undo it",
       "A big Empty Trash button after cleaning and in History",
-      "Section colours now follow the Tamer Soliman design system"
+      "Section colours now follow the Tamer Solieman design system"
     ],
     "ar": [
       "تبويب جديد للترتيب: يقترح نظيف مجلدات للتنزيلات أو المستندات أو سطح المكتب أو مجلد تختاره، ولا ينقل إلا بعد موافقتك، ويمكن التراجع",

@@ -18,6 +18,11 @@
 
   let log = $state<Entry[] | null>(null)
   let skipped = $state('')
+  let unsaved = $state(false)
+  async function save() {
+    unsaved = false
+    await exportLog().catch(() => (unsaved = true))
+  }
   let filter = $state<Group | 'all'>('all')
   let query = $state('')
   let failed = $state(false)
@@ -32,7 +37,7 @@
   // "started" without an ending means the removal was interrupted.
   const kind = (e: Entry): Group => (e.move ? 'moved' : e.outcome === 'emptied' ? 'removed' : e.outcome === 'removed' ? (e.mode === 'trash' ? 'trash' : 'removed') : e.outcome === 'restored' ? 'restored' : 'failed')
   const outcome = (e: Entry) => t(e.move?.undone ? 'history.undone' : e.outcome === 'emptied' ? 'history.emptied' : e.outcome === 'started' ? 'log.started' : label[kind(e)])
-  const cleared = (e: Entry) => !e.move && (e.outcome === 'removed' || e.outcome === 'emptied')
+  const cleared = (e: Entry) => !e.move && !e.repeat && (e.outcome === 'removed' || e.outcome === 'emptied')
   const name = (path: string) => path.split('/').filter(Boolean).pop() ?? path
   const icon = (path: string): Kind =>
     path.endsWith('.app') || path.includes('/Application Support/') || path.includes('/Containers/') ? 'apps'
@@ -41,7 +46,7 @@
     : path.includes('/Safari') || path.includes('/Cookies') || path.includes('/Chrome') ? 'privacy'
     : path.includes('LaunchAgents') ? 'performance' : 'files'
 
-  const shown = $derived((log ?? []).filter((e) => (filter === 'all' || kind(e) === filter) && e.path.toLowerCase().includes(query.trim().toLowerCase())))
+  const shown = $derived((log ?? []).filter((e) => (filter === 'all' || kind(e) === filter) && [e.path, ...e.files].some((p) => p.toLowerCase().includes(query.trim().toLowerCase()))))
 
   const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
   const ago = (time: number) => Math.round((midnight(Date.now()) - midnight(time)) / 864e5)
@@ -100,7 +105,7 @@
   </div>
   <p class="hint">{t('history.note')}</p>
   <EmptyTrash onemptied={load} />
-  <button class="pill" disabled={!log?.length} onclick={exportLog}>{t('history.export')}</button>
+  <button class="pill" disabled={!log?.length} onclick={save}>{t('history.export')}</button>
 </section>
 
 <section class="history">
@@ -110,6 +115,7 @@
     {/each}
     <input type="search" bind:value={query} placeholder={t('history.search')} aria-label={t('history.search')} />
   </div>
+  {#if unsaved}<p role="alert">{t('history.export.failed')}</p>{/if}
   {#if failed}<p role="alert">{t('log.restore.failed')}</p>{/if}
   {#if skipped}<p role="alert">{fill('organize.skipped', { names: skipped })}</p>{/if}
   <div class="scroll">
@@ -129,7 +135,7 @@
             </span>
           </summary>
           <div class="files" dir="ltr">
-            <span>{fill('log.files', { n: entry.files.length })}</span>
+            <span>{fill('log.files', { n: entry.move?.moved ?? entry.count ?? entry.files.length })}</span>
             {#each entry.files as file}<code>{file}</code>{/each}
           </div>
         </details>

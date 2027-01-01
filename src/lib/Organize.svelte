@@ -116,7 +116,8 @@
   <Scanner kind="organize" title={t(o.stage === 'scanning' ? 'organize.reading' : 'organize.moving')} />
 {:else if o.stage === 'done' && o.result}
   {const result = $derived(o.result!)}
-  <Celebrate kind="organize" title={o.undone ? t('organize.undone') : fill('organize.tidy', { folder: folderLabel })}
+  <Celebrate kind="organize" title={o.undone ? t('organize.undone') : !result.moved && result.failed.length ? t('organize.nothing') : fill('organize.tidy', { folder: folderLabel })}
+    party={result.moved > 0 || !result.failed.length}
     lead={o.undone ? fill('organize.returned', { n: o.undone.restored }) : fill('organize.done', { n: result.moved, f: result.folders, left: result.stayed })}>
     {#if !o.undone && result.failed.length}<p class="error" role="alert">{fill('organize.failed', { names: result.failed.join(', ') })}</p>{/if}
     {#if o.undone?.skipped.length}<p class="error" role="alert">{fill('organize.skipped', { names: o.undone.skipped.join(', ') })}</p>{/if}

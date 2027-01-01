@@ -99,5 +99,16 @@ export function inOrder(keys: Iterable<string>): string[] {
   return [...new Set(keys)].sort((a, b) => rank(a) - rank(b) || (a.startsWith('month:') ? b.localeCompare(a) : CATEGORIES.indexOf(a as Category) - CATEGORIES.indexOf(b as Category)))
 }
 
+// Names the app refuses, because macOS would treat the folder as one item.
+const LIBRARY = /\.(app|photoslibrary|aplibrary|musiclibrary|tvlibrary|imovielibrary|fcpbundle|logicx|bundle|framework|sparsebundle)$/i
+
 /** A typed folder name, made safe to use. */
-export const cleanName = (name: string) => name.replace(/[/:\\]/g, '-').trim().replace(/^\.+/, '').slice(0, 60)
+export function cleanName(name: string) {
+  let clean = name.replace(/\0/g, '').replace(/[/:\\]/g, '-')
+  for (let before = ''; before !== clean; ) {
+    before = clean
+    // Cut to length first, by whole characters, then tidy what is left.
+    clean = [...clean.trim().replace(/^\.+/, '')].slice(0, 50).join('').trim().replace(LIBRARY, '')
+  }
+  return clean
+}

@@ -40,6 +40,8 @@ pub struct Scan {
     pub found: Vec<Found>,
     plans: Vec<Plan>,
     index: Vec<(usize, usize)>,
+    /// List items that take no space too: emptying the Trash has to take them.
+    keep_empty: bool,
 }
 
 impl Scan {
@@ -51,7 +53,7 @@ impl Scan {
     /// plan and may drop it by returning false.
     pub fn add(&mut self, home: &Path, plan: Plan, mut dress: impl FnMut(usize, &mut Found) -> bool) {
         for (i, item) in plan.items.iter().enumerate() {
-            if item.blocked.is_some() || item.bytes == 0 {
+            if item.blocked.is_some() || (item.bytes == 0 && !self.keep_empty) {
                 continue;
             }
             let mut found = self.describe(home, item);
@@ -237,6 +239,7 @@ pub fn scan(area: &str, home: &Path, temp: &Path) -> Scan {
     let guard = Guard::new(home);
     let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
     let mut out = Scan::default();
+    out.keep_empty = area == "trash";
     for rule in rules(area, &home, temp) {
         let plan = safe_delete::preview(&guard, &rule.root, &rule.paths);
         let paths: Vec<PathBuf> = plan.items.iter().map(|i| i.path.clone()).collect();
@@ -350,5 +353,19 @@ pub mod tests {
         assert!(freed >= 8192 && left == 0);
         assert!(f.0.join(".Trash").exists() && std::fs::read_dir(f.0.join(".Trash")).unwrap().next().is_none());
         assert!(f.0.join("Documents/keep.txt").exists());
+    }
+
+    #[test]
+    fn emptying_takes_empty_files_folders_and_links() {
+        let f = Fake::new("empty-zero");
+        f.file("Documents/keep/a.txt", 1);
+        std::fs::create_dir_all(f.0.join(".Trash/folder/inner")).unwrap();
+        std::fs::write(f.0.join(".Trash/nothing"), b"").unwrap();
+        std::os::unix::fs::symlink(f.0.join("Documents/keep"), f.0.join(".Trash/folder-link")).unwrap();
+        std::os::unix::fs::symlink(f.0.join("Documents/keep/a.txt"), f.0.join(".Trash/file-link")).unwrap();
+        let (_, left) = empty_trash(&f.0, &f.0.join("tmp"), &f.0.join("log"));
+        assert_eq!(left, 0);
+        assert!(std::fs::read_dir(f.0.join(".Trash")).unwrap().next().is_none());
+        assert!(f.0.join("Documents/keep/a.txt").exists());
     }
 }

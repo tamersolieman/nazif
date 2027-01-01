@@ -7,6 +7,7 @@ export type Dropped = { folder?: Folder; error?: string }
 
 /** The Organize tab keeps its place while other screens are open. */
 class Organize {
+  private checks = 0
   stage = $state<'start' | 'scanning' | 'review' | 'working' | 'done'>('start')
   folder = $state<Which>('downloads')
   picked = $state<Folder | null>(null)
@@ -97,7 +98,10 @@ class Organize {
 
   /** Looks for names already taken where things would go. */
   async check(moves: Move[]) {
+    const asked = ++this.checks
     const found = await organizeClashes(moves).catch(() => [])
+    // A later question has been asked since; its answer is the one that counts.
+    if (asked !== this.checks) return
     this.clashes = Object.fromEntries(found.map((c) => [c.id, c.same]))
   }
 

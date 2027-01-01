@@ -49,7 +49,7 @@
 {:else if cleanup.stage === 'working'}
   <Scanner kind="cleanup" title={t('working')} cleaning={true} />
 {:else if cleanup.stage === 'done'}
-  <Celebrate title={t('done.title')} lead={[cleanup.result.freed ? fill('done.freed', { size: size(cleanup.result.freed) }) : '', cleanup.result.moved ? fill('done.moved', { size: size(cleanup.result.moved) }) : ''].join(' ')}>
+  <Celebrate title={t(cleanup.result.removed ? 'done.title' : 'done.none')} party={cleanup.result.removed > 0} lead={[cleanup.result.freed ? fill('done.freed', { size: size(cleanup.result.freed) }) : '', cleanup.result.moved ? fill('done.moved', { size: size(cleanup.result.moved) }) : ''].join(' ')}>
     {#if cleanup.result.rows.length || cleanup.result.skipped}
       <div class="panel result">
         {#each cleanup.result.rows as [key, bytes]}<div class="item"><strong class="grow">{t(key)}</strong><b dir="ltr">{size(bytes)}</b></div>{/each}

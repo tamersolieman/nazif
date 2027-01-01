@@ -69,14 +69,16 @@ fn json(found: &[scan::Found]) -> Vec<serde_json::Value> {
 
 /// Total and used bytes of the disk the home folder is on.
 pub(crate) fn disk(home: &std::path::Path) -> (u64, u64) {
-    let out = std::process::Command::new("/bin/df").args(["-k"]).arg(home).output().ok();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    let cols: Vec<u64> = text.lines().nth(1).unwrap_or("").split_whitespace().filter_map(|c| c.parse().ok()).collect();
-    // total, used, available: "used" counts everything that is not free.
-    match cols.as_slice() {
-        [total, _, free, ..] => (total * 1024, total.saturating_sub(*free) * 1024),
-        _ => (0, 0),
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(home.as_os_str().as_bytes()) else { return (0, 0) };
+    // SAFETY: statvfs only writes into the zeroed struct it is given.
+    let mut v: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut v) } != 0 {
+        return (0, 0);
     }
+    // "used" counts everything that is not free.
+    let total = v.f_blocks as u64 * v.f_frsize as u64;
+    (total, total.saturating_sub(v.f_bavail as u64 * v.f_frsize as u64))
 }
 
 /// `action` is "scan", "refresh", "open" (a folder id) or "up" (a crumb number).
@@ -374,6 +376,10 @@ async fn remove_items(app: tauri::AppHandle, picks: Vec<Pick>, permanent_confirm
                 }
                 done.push(Done { area: pick.area.clone(), id, removed, running });
             }
+            let mine = || done.iter().filter(|d| d.area == pick.area);
+            if pick.area == "apps" && mine().any(|d| d.running) && !mine().any(|d| d.removed) {
+                scans.insert(pick.area, result);
+            }
         }
         // The map is locked only after the scans are released; `lens_view` takes them the other way round.
         drop(scans);
@@ -615,28 +621,33 @@ fn csv(rows: &[safe_delete::LogEntry]) -> String {
 
 /// Organize's moves, in the same columns: path is where it was.
 fn moves_csv(runs: &[organize::Run]) -> String {
-    let quote = |s: &std::path::Path| format!("\"{}\"", s.to_string_lossy().replace('"', "\"\""));
+    let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
     let mut out = String::new();
     for run in runs {
         for (i, step) in run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)) {
             let outcome = if run.restored.contains(&i) { "put back from" } else { "moved to" };
-            out += &format!("{},{},{},move,{outcome} {}\n", run.time, quote(&step.from), step.bytes, quote(&step.to));
+            let cell = format!("{outcome} {}", step.to.to_string_lossy());
+            out += &format!("{},{},{},move,{}\n", run.time, quote(&step.from.to_string_lossy()), step.bytes, quote(&cell));
         }
     }
     out
 }
 
 #[tauri::command]
-fn removal_log(app: tauri::AppHandle) -> Result<Vec<LogEntry>, String> {
-    let mut rows = safe_delete::read_log(&log_path(&app)?, 500).map_err(|e| e.to_string())?;
-    for row in &mut rows {
-        // Gone from the Trash: it can no longer be put back.
-        let gone = |p: &std::path::PathBuf| std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-        if row.outcome == "removed" && row.trashed.as_ref().is_some_and(gone) {
-            row.outcome = "emptied".into();
+async fn removal_log(app: tauri::AppHandle) -> Result<Vec<LogEntry>, String> {
+    let log = log_path(&app)?;
+    background(move || {
+        let mut rows = safe_delete::read_log(&log, 500).map_err(|e| e.to_string())?;
+        for row in &mut rows {
+            // Gone from the Trash: it can no longer be put back.
+            let gone = |p: &std::path::PathBuf| std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+            if row.outcome == "removed" && row.trashed.as_ref().is_some_and(gone) {
+                row.outcome = "emptied".into();
+            }
         }
-    }
-    Ok(rows)
+        Ok(rows)
+    })
+    .await
 }
 
 #[derive(serde::Serialize)]
@@ -732,5 +743,14 @@ mod tests {
         assert_eq!(allowed("dupes", &found, vec![0, 1, 2]), [2]);
         assert_eq!(allowed("apps", &found, vec![0, 2]), [] as [u32; 0]);
         assert_eq!(allowed("apps", &found, vec![0, 1]), [0, 1]);
+    }
+}
+
+#[cfg(test)]
+mod disk_tests {
+    #[test]
+    fn the_disk_is_measured() {
+        let (total, used) = super::disk(&std::env::temp_dir());
+        assert!(used > 0 && used <= total && total > 1 << 30);
     }
 }

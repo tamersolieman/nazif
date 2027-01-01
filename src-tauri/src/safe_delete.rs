@@ -246,10 +246,19 @@ pub struct LogEntry {
     pub outcome: String,
     #[serde(default)]
     pub files: Vec<PathBuf>,
+    /// How many files there were; only the first of them are listed.
+    #[serde(default)]
+    pub count: u64,
+    /// Emptying something already counted when it went to the Trash.
+    #[serde(default)]
+    pub repeat: bool,
     /// Where macOS put it in the Trash, so it can be put back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trashed: Option<PathBuf>,
 }
+
+/// File names kept per removal, so the history file stays small.
+const LISTED: usize = 200;
 
 fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
     if let Some(dir) = log.parent() {
@@ -263,7 +272,7 @@ fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
 /// Records a removal done by macOS itself, such as a Time Machine snapshot.
 pub fn record(log: &Path, name: &str, outcome: &str) -> io::Result<()> {
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new(), trashed: None })
+    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new(), count: 0, repeat: false, trashed: None })
 }
 
 /// Newest first, one row per removal: the latest outcome, with the file list
@@ -289,12 +298,37 @@ pub fn read_log(log: &Path, limit: usize) -> io::Result<Vec<LogEntry>> {
             }
         }
     }
+    settle(&mut rows);
     rows.reverse();
     rows.truncate(limit);
     for row in &mut rows {
-        row.files.truncate(200);
+        row.count = row.count.max(row.files.len() as u64);
+        row.files.truncate(LISTED);
     }
     Ok(rows)
+}
+
+/// Rows oldest first. Marks what has since been emptied from the Trash, and the
+/// removal that emptied it, so its size is not counted twice. A place in the
+/// Trash that is used again means the earlier item there is gone.
+fn settle(rows: &mut [LogEntry]) {
+    let mut held = std::collections::HashMap::new();
+    for i in 0..rows.len() {
+        if rows[i].outcome != "removed" {
+            continue;
+        }
+        if rows[i].mode == Mode::Permanent {
+            if let Some(earlier) = held.remove(&rows[i].path) {
+                let earlier: usize = earlier;
+                rows[earlier].outcome = "emptied".into();
+                rows[i].repeat = true;
+            }
+        } else if let Some(place) = rows[i].trashed.clone() {
+            if let Some(earlier) = held.insert(place, i) {
+                rows[earlier].outcome = "emptied".into();
+            }
+        }
+    }
 }
 
 /// Puts a removed item back where it was. Both places come from Nazif's own log.
@@ -384,7 +418,7 @@ fn remove_one(guard: &Guard, plan: &Plan, item: &Item, mode: Mode, log: &Path, t
         return Outcome::Refused(Blocked::HasMountedVolume);
     }
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), files: now.files, trashed: None };
+    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), count: now.files.len() as u64, files: now.files.into_iter().take(LISTED).collect(), repeat: false, trashed: None };
     // No log, no removal.
     if let Err(e) = append(log, &entry) {
         return Outcome::Failed(format!("cannot write the log: {e}"));
@@ -595,5 +629,21 @@ mod tests {
         assert!(!f.path(&name).exists());
         let in_trash = PathBuf::from(std::env::var("HOME").unwrap()).join(".Trash").join(&name);
         let _ = fs::remove_file(in_trash);
+    }
+
+    #[test]
+    fn emptied_items_are_counted_once_and_lists_stay_short() {
+        let log = std::env::temp_dir().join(format!("nazif-settle-{}.jsonl", std::process::id()));
+        let _ = fs::remove_file(&log);
+        let row = |time, path: &str, mode, trashed: Option<&str>, n: usize| LogEntry { time, path: path.into(), bytes: 5, mode, outcome: "removed".into(), files: (0..n).map(|i| i.to_string().into()).collect(), count: 0, repeat: false, trashed: trashed.map(Into::into) };
+        append(&log, &row(1, "/u/a", Mode::Trash, Some("/u/.Trash/a"), 300)).unwrap();
+        append(&log, &row(2, "/u/.Trash/a", Mode::Permanent, None, 1)).unwrap();
+        append(&log, &row(3, "/u/b", Mode::Trash, Some("/u/.Trash/b"), 1)).unwrap();
+        append(&log, &row(4, "/u/c", Mode::Trash, Some("/u/.Trash/b"), 1)).unwrap();
+        let rows = read_log(&log, 10).unwrap();
+        let seen: Vec<_> = rows.iter().rev().map(|r| (r.outcome.as_str(), r.repeat)).collect();
+        assert_eq!(seen, [("emptied", false), ("removed", true), ("emptied", false), ("removed", false)]);
+        assert_eq!((rows[3].count, rows[3].files.len()), (300, 200));
+        fs::remove_file(&log).unwrap();
     }
 }

@@ -3,7 +3,7 @@
   import { apply, prefs, t } from './prefs.svelte'
   import { pages, type Page } from './pages'
 
-  let { page = $bindable(), rings, badges }: { page: Page; rings: Partial<Record<Page, number>>; badges: Page[] } = $props()
+  let { page = $bindable(), rings, badges, onpick }: { page: Page; rings: Partial<Record<Page, number>>; badges: Page[]; onpick: () => void } = $props()
   const at = $derived((pages as readonly string[]).indexOf(page))
   const flip = (change: () => void) => { change(); apply() }
 </script>
@@ -12,7 +12,7 @@
   <nav aria-label={t('nav.label')}>
     {#if at >= 0}<i class="slide" style="--at:{at}" aria-hidden="true"></i>{/if}
     {#each pages as p}
-      <button class="tab" aria-current={page === p ? 'page' : undefined} onclick={() => (page = p)}>
+      <button class="tab" aria-current={page === p ? 'page' : undefined} onclick={() => { page = p; onpick() }}>
         <Icon kind={p} /><span>{t(`nav.${p}`)}</span>
         {#if rings[p] !== undefined}<i class="ring" style="--p:{rings[p]}"></i>{:else if badges.includes(p)}<i class="badge"></i>{/if}
       </button>

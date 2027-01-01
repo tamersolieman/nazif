@@ -2,11 +2,19 @@
 
 What changed in each version of Nazif. The app shows the same notes under "What's new".
 
+## 0.3.1 (2027-01-01)
+
+- Empty Trash now also removes empty files, empty folders and shortcuts
+- Folder names you type are tidied so the move cannot fail on them
+- History counts emptied items once, shows the real number of files, and stays small
+- A failed uninstall or move no longer celebrates, and the app list stays
+- Fixes to the exported history, the menu bar, the update list and names containing $
+
 ## 0.3.0 (2027-01-01)
 
 - A new Organize tab: Nazif suggests folders for Downloads, Documents, Desktop or a folder you pick, moves only after you approve, and can undo it
 - A big Empty Trash button after cleaning and in History
-- Section colours now follow the Tamer Soliman design system
+- Section colours now follow the Tamer Solieman design system
 
 ## 0.2.0 (2026-12-31)
 

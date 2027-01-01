@@ -84,10 +84,9 @@ pub fn set(app: &AppHandle, labels: Option<Labels>) -> tauri::Result<()> {
         *held = labels.clone();
     }
     let Some(labels) = labels else { return Ok(()) };
-    let [disk, memory, trash] = lines(&labels);
-    let info = [disk, memory, trash].map(|text| MenuItem::new(app, text, false, None::<&str>));
-    let [disk, memory, trash] = info;
-    let info = [disk?, memory?, trash?];
+    // Measured off the main thread, so a full Trash cannot freeze the window.
+    let waiting = |label: &str| MenuItem::new(app, format!("{label}: …"), false, None::<&str>);
+    let info = [waiting(&labels.disk)?, waiting(&labels.memory)?, waiting(&labels.trash)?];
     let smart = MenuItem::with_id(app, "smart", &labels.smart, true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", &labels.open, true, None::<&str>)?;
     let quit = PredefinedMenuItem::quit(app, Some(&labels.quit))?;
@@ -107,13 +106,14 @@ pub fn set(app: &AppHandle, labels: Option<Labels>) -> tauri::Result<()> {
     tray.build(app)?;
     let app = app.clone();
     std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(60));
+        let texts = lines(&labels);
         if app.state::<State>().turn.load(Ordering::SeqCst) != turn {
             return;
         }
-        for (item, text) in info.iter().zip(lines(&labels)) {
+        for (item, text) in info.iter().zip(texts) {
             let _ = item.set_text(text);
         }
+        std::thread::sleep(std::time::Duration::from_secs(60));
     });
     Ok(())
 }

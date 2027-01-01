@@ -125,6 +125,18 @@ struct Feed {
     url: String,
 }
 
+/// The app names the given casks install, without ".app".
+fn cask_apps(json: &[u8]) -> Vec<String> {
+    let value: serde_json::Value = serde_json::from_slice(json).unwrap_or_default();
+    let all = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
+    all(&value["casks"])
+        .iter()
+        .flat_map(|c| all(&c["artifacts"]))
+        .flat_map(|a| all(&a["app"]))
+        .filter_map(|n| n.as_str()?.strip_suffix(".app").map(String::from))
+        .collect()
+}
+
 pub fn check(home: &Path) -> (Updates, Vec<Target>) {
     let mut found = Vec::new();
     let mut targets = Vec::new();
@@ -137,10 +149,15 @@ pub fn check(home: &Path) -> (Updates, Vec<Target>) {
         }
     }
     let squash = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase();
-    let casks: Vec<String> = found.iter().map(|u| squash(&u.name)).collect();
+    let mut casks: Vec<String> = found.iter().map(|u| squash(&u.name)).collect();
+    // A cask is often named differently from the app it installs.
+    if let Some(brew) = brew.filter(|_| !found.is_empty()) {
+        let out = Command::new(brew).args(["info", "--cask", "--json=v2"]).args(found.iter().map(|u| &u.name)).env("HOMEBREW_NO_AUTO_UPDATE", "1").output();
+        casks.extend(out.map(|o| cask_apps(&o.stdout)).unwrap_or_default().iter().map(|n| squash(n)));
+    }
     let mut store = 0;
     let mut feeds = Vec::new();
-    for dir in [PathBuf::from("/Applications"), home.join("Applications")] {
+    for dir in [PathBuf::from("/Applications"), "/Applications/Utilities".into(), home.join("Applications")] {
         for app in scan::children(&dir, |n, _| n.ends_with(".app")) {
             if app.join("Contents/_MASReceipt").exists() {
                 store += 1;
@@ -183,6 +200,12 @@ pub fn update(target: &Target) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn app_names_of_casks() {
+        let json = br#"{"casks":[{"token":"iterm2","artifacts":[{"app":["iTerm.app"]},{"zap":[]}]}]}"#;
+        assert_eq!(super::cask_apps(json), ["iTerm"]);
+    }
+
     use super::*;
 
     #[test]

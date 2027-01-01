@@ -104,7 +104,7 @@
 <Backdrop section={sky} />
 <main>
   <div class="drag" data-tauri-drag-region></div>
-  {#if step === 'app'}<TopBar bind:page {rings} {badges} />{/if}
+  {#if step === 'app'}<TopBar bind:page {rings} {badges} onpick={() => (snapshotsOpen = false)} />{/if}
   <div class="stage" data-tauri-drag-region>
     {#if step === 'welcome'}
       <Hero kind="home" title={t('welcome.title')} lead={t('welcome.lead')} action={{ label: t('welcome.continue'), onclick: () => (step = 'permission') }}>

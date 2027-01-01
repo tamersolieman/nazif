@@ -147,7 +147,8 @@ fn size_of(path: &Path, meta: &Metadata) -> u64 {
     if !meta.is_dir() {
         return disk_bytes(meta);
     }
-    fs::read_dir(path).into_iter().flatten().flatten().filter_map(|e| fs::symlink_metadata(e.path()).ok().map(|m| size_of(&e.path(), &m))).sum()
+    // Another disk mounted inside is not part of this folder.
+    fs::read_dir(path).into_iter().flatten().flatten().filter_map(|e| fs::symlink_metadata(e.path()).ok().filter(|m| m.dev() == meta.dev()).map(|m| size_of(&e.path(), &m))).sum()
 }
 
 fn reason(path: &Path, name: &str, meta: &Metadata, device: u64, open: &HashSet<PathBuf>, made: &HashSet<PathBuf>) -> Option<&'static str> {
@@ -291,15 +292,22 @@ pub struct Clash {
 
 /// Which of the planned moves would find their name taken.
 pub fn clashes(session: &Session, moves: &[Move]) -> Vec<Clash> {
-    moves
-        .iter()
-        .filter(|m| valid_name(&m.folder))
-        .filter_map(|m| {
-            let e = session.entries.iter().find(|e| e.id == m.id)?;
-            let there = session.root.join(&m.folder).join(&e.name);
-            (there != e.path && exists(&there)).then(|| Clash { id: m.id, same: same_content(&e.path, &there) })
-        })
-        .collect()
+    // Where each earlier move is going, so two things of one name are shown too.
+    let mut taken: HashMap<String, PathBuf> = HashMap::new();
+    let mut found = Vec::new();
+    for m in moves.iter().filter(|m| valid_name(&m.folder)) {
+        let Some(e) = session.entries.iter().find(|e| e.id == m.id) else { continue };
+        let there = session.root.join(&m.folder).join(&e.name);
+        let place = there.to_string_lossy().to_lowercase();
+        if there != e.path && exists(&there) {
+            found.push(Clash { id: m.id, same: same_content(&e.path, &there) });
+        } else if let Some(first) = taken.get(&place) {
+            found.push(Clash { id: m.id, same: same_content(&e.path, first) });
+        } else {
+            taken.insert(place, e.path.clone());
+        }
+    }
+    found
 }
 
 /// "report.pdf" becomes "report 2.pdf".
@@ -620,6 +628,16 @@ mod tests {
         walk(root, root, &mut out);
         out.sort();
         out
+    }
+
+    #[test]
+    fn two_things_of_one_name_going_to_one_folder_are_shown() {
+        let (_f, _, root, journal) = setup("org-twice", &["Downloads/photo.jpg", "Downloads/trip/photo.jpg"]);
+        let mut s = scan(&root, &journal);
+        let folder = s.entries.iter().find(|e| e.name == "trip").unwrap().id;
+        s.open_folder(folder, &HashSet::new(), &journal);
+        let moves: Vec<_> = s.entries.iter().map(|e| Move { id: e.id, folder: "Images".into(), leave: false }).collect();
+        assert_eq!(clashes(&s, &moves).len(), 1);
     }
 
     #[test]
