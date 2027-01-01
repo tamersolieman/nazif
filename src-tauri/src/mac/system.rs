@@ -1,7 +1,7 @@
 //! Startup items, app permissions, Time Machine snapshots and maintenance tasks.
 //! Every command here is a fixed program with fixed or re-checked arguments.
 
-use crate::{apps, safe_delete, scan};
+use crate::mac::{apps, safe_delete, scan};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -340,7 +340,7 @@ pub fn maintain(id: &str) -> Result<&'static str, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     #[test]
     fn only_well_formed_snapshot_names_are_read() {

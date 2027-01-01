@@ -1,8 +1,8 @@
 //! Installed apps with the files that belong to them, and leftovers of removed
 //! apps. Read-only. Matching is by the app's bundle identifier.
 
-use crate::safe_delete::{self, Guard, Policy};
-use crate::scan::{children, days_old, name_of, Scan};
+use crate::mac::safe_delete::{self, Guard, Policy};
+use crate::mac::scan::{children, days_old, name_of, Scan};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -172,7 +172,7 @@ pub fn leftovers(home: &Path, installed: &HashSet<String>) -> Scan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     #[test]
     fn leftovers_skip_installed_apps_and_preselect_nothing() {

@@ -2,10 +2,11 @@
   import { onMount } from 'svelte'
   import Choices from './Choices.svelte'
   import { protectedFolders } from './backend'
+  import { windows } from './platform'
   import { apply, prefs, t } from './prefs.svelte'
 
   let folders = $state<string[]>([])
-  onMount(async () => { folders = await protectedFolders() })
+  onMount(async () => { if (!windows) folders = await protectedFolders() })
 </script>
 
 <div class="page">
@@ -15,23 +16,28 @@
   <h2>{t('settings.general')}</h2>
   <section class="panel in">
     <Choices />
-    <label class="line">
-      <span><strong>{t('menubar.setting')}</strong><small>{t('menubar.note')}</small></span>
-      <input type="checkbox" role="switch" bind:checked={prefs.menubar} onchange={apply} />
-    </label>
+    <!-- The tray icon and removal come to Windows in later steps. -->
+    {#if !windows}
+      <label class="line">
+        <span><strong>{t('menubar.setting')}</strong><small>{t('menubar.note')}</small></span>
+        <input type="checkbox" role="switch" bind:checked={prefs.menubar} onchange={apply} />
+      </label>
+    {/if}
   </section>
 
-  <h2>{t('settings.safety')}</h2>
-  <section class="panel in" style="--i:1">
-    <p class="line">{t('settings.trash')}</p>
-    <p class="line">{t('settings.ask')}</p>
-  </section>
+  {#if !windows}
+    <h2>{t('settings.safety')}</h2>
+    <section class="panel in" style="--i:1">
+      <p class="line">{t('settings.trash')}</p>
+      <p class="line">{t('settings.ask')}</p>
+    </section>
 
-  <h2>{t('settings.protected')}</h2>
-  <section class="panel in" style="--i:2">
-    <p class="line">{t('settings.protected.lead')}</p>
-    <div class="folders">{#each folders as folder}<code dir="ltr">{folder}</code>{/each}</div>
-  </section>
+    <h2>{t('settings.protected')}</h2>
+    <section class="panel in" style="--i:2">
+      <p class="line">{t('settings.protected.lead')}</p>
+      <div class="folders">{#each folders as folder}<code dir="ltr">{folder}</code>{/each}</div>
+    </section>
+  {/if}
 </div>
 
 <style>

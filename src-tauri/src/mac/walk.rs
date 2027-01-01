@@ -1,6 +1,6 @@
 //! Read-only helpers for looking through the home folder.
 
-use crate::safe_delete::is_package;
+use crate::mac::safe_delete::is_package;
 use std::fs::{self, Metadata};
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::MetadataExt;

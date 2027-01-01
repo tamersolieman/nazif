@@ -1,8 +1,8 @@
 //! Read-only scanners. Each rule names one folder and which things directly
 //! inside it may be offered. Removal is done elsewhere, by `safe_delete`.
 
-use crate::safe_delete::{self, Guard, Mode, Plan};
-use crate::{apps, files, images};
+use crate::mac::safe_delete::{self, Guard, Mode, Plan};
+use crate::mac::{apps, files, images};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -106,12 +106,12 @@ pub fn mode(area: &str) -> Mode {
 /// have the person's confirmation.
 pub fn empty_trash(home: &Path, temp: &Path, log: &Path) -> (u64, usize) {
     let found = scan("trash", home, temp);
-    let guard = crate::safe_delete::Guard::new(home);
+    let guard = crate::mac::safe_delete::Guard::new(home);
     let (mut freed, mut left) = (0, 0);
     for item in &found.found {
         let removed = found.locate(item.id).is_some_and(|(plan, i)| {
-            let done = crate::safe_delete::remove(&guard, plan, &[i], Mode::Permanent, log, &crate::safe_delete::move_to_trash);
-            done.first().is_some_and(|(_, o)| *o == crate::safe_delete::Outcome::Removed)
+            let done = crate::mac::safe_delete::remove(&guard, plan, &[i], Mode::Permanent, log, &crate::mac::safe_delete::move_to_trash);
+            done.first().is_some_and(|(_, o)| *o == crate::mac::safe_delete::Outcome::Removed)
         });
         if removed {
             freed += item.bytes;

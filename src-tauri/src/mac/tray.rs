@@ -1,6 +1,6 @@
 //! The menu bar item: disk, memory and Trash at a glance.
 
-use crate::walk::disk_bytes;
+use crate::mac::walk::disk_bytes;
 use serde::Deserialize;
 use std::path::Path;
 use std::process::Command;
@@ -59,7 +59,7 @@ fn used_memory(vm_stat: &str) -> u64 {
 
 fn lines(labels: &Labels) -> [String; 3] {
     let home = std::env::var("HOME").unwrap_or_default();
-    let (disk_total, disk_used) = crate::disk(Path::new(&home));
+    let (disk_total, disk_used) = crate::mac::disk(Path::new(&home));
     let (used, total) = memory();
     [
         format!("{}: {} / {}", labels.disk, gb(disk_used), gb(disk_total)),

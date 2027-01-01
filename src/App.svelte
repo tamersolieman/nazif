@@ -28,6 +28,8 @@
   import History from './lib/History.svelte'
   import type { Kind } from './lib/art'
   import TopBar from './lib/TopBar.svelte'
+  import WindowButtons from './lib/WindowButtons.svelte'
+  import { windows } from './lib/platform'
 
   let step = $state<'welcome' | 'permission' | 'app'>(prefs.onboarded ? 'app' : 'welcome')
   let page = $state<Page>('home')
@@ -91,6 +93,8 @@
       access = await hasFullDiskAccess()
       if (access && step === 'permission') finish()
     }
+    // Windows has no Full Disk Access to wait for.
+    if (windows) return
     check()
     const stop = isTauri() ? listen('smart', () => { if (step === 'app') { wiping = false; page = 'home'; smart.scan() } }) : null
     const dropped = isTauri() ? listen<Dropped>('organize-drop', ({ payload }) => { if (step === 'app' && page === 'organize') organize.drop(payload) }) : null
@@ -104,10 +108,11 @@
 <Backdrop section={sky} />
 <main>
   <div class="drag" data-tauri-drag-region></div>
+  {#if windows}<WindowButtons />{/if}
   {#if step === 'app'}<TopBar bind:page {rings} {badges} onpick={() => (snapshotsOpen = false)} />{/if}
   <div class="stage" data-tauri-drag-region>
     {#if step === 'welcome'}
-      <Hero kind="home" title={t('welcome.title')} lead={t('welcome.lead')} action={{ label: t('welcome.continue'), onclick: () => (step = 'permission') }}>
+      <Hero kind="home" title={t('welcome.title')} lead={t('welcome.lead')} action={{ label: t('welcome.continue'), onclick: () => (windows ? finish() : (step = 'permission')) }}>
         {#snippet aside()}<Choices />{/snippet}
       </Hero>
     {:else if step === 'permission'}
@@ -121,6 +126,8 @@
           </ol>
         {/snippet}
       </Hero>
+    {:else if windows && page !== 'home' && page !== 'settings'}
+      <Hero kind={sky} title={t('soon.title')} lead={t('soon.lead')} />
     {:else if page === 'home'}
       <Home {access} onaccess={() => (step = 'permission')} oncleanup={() => { focus = 'junk'; page = 'cleanup' }}
         onspace={() => (page = 'space')} onfiles={() => { filesTab = 'large'; page = 'files' }} onlog={showLog}

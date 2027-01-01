@@ -539,5 +539,10 @@
   "health.days": "{n} days",
   "health.startup": "Items open at startup: {n}",
   "health.note": "Checks refresh each time you open Home. Nothing is sent anywhere.",
-  "health.scan.note": "Smart scan looks for things you can remove."
+  "health.scan.note": "Smart scan looks for things you can remove.",
+  "soon.title": "Not on Windows\nyet",
+  "soon.lead": "This part is coming in a later step.",
+  "window.minimize": "Minimize",
+  "window.maximize": "Maximize or restore",
+  "window.close": "Close"
 }

@@ -2,8 +2,8 @@
 //! folder: nothing is deleted or replaced, every move is written down before it
 //! happens, and it can all be put back.
 
-use crate::safe_delete::is_package;
-use crate::walk::{cloud_only, disk_bytes};
+use crate::mac::safe_delete::is_package;
+use crate::mac::walk::{cloud_only, disk_bytes};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, Metadata, OpenOptions};
@@ -593,7 +593,7 @@ pub fn open_files(root: &Path) -> HashSet<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     fn setup(name: &str, files: &[&str]) -> (Fake, PathBuf, PathBuf, PathBuf) {
         let f = Fake::new(name);

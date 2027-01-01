@@ -1,8 +1,8 @@
 //! Browsing traces. Each entry is one kind of data of one browser. Bookmarks,
 //! passwords and saved logins are never listed.
 
-use crate::safe_delete::{self, Guard, Plan, Policy, SAFARI_HISTORY};
-use crate::scan::{children, name_of};
+use crate::mac::safe_delete::{self, Guard, Plan, Policy, SAFARI_HISTORY};
+use crate::mac::scan::{children, name_of};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -105,7 +105,7 @@ pub fn wifi_networks() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     #[test]
     fn traces_are_listed_without_bookmarks_or_logins() {

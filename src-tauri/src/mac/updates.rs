@@ -1,7 +1,7 @@
 //! Which apps are outdated: Homebrew casks, and apps that publish their own
 //! (Sparkle) feed. Only the feed address is contacted, as the app itself does.
 
-use crate::{apps, scan};
+use crate::mac::{apps, scan};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::path::{Path, PathBuf};

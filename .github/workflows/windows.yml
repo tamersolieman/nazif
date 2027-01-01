@@ -1,0 +1,44 @@
+# Builds and tries the Windows app. Windows only: Mac tests are run on the Mac,
+# because a Mac runner uses the account's included minutes about ten times faster.
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'windows/**', 'claude/**']
+    paths: [src/**, src-tauri/**, tests/**, scripts/**, package.json, package-lock.json, vite.config.js, .github/workflows/windows.yml]
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npx tauri build
+      - name: Install it, open it and try both languages
+        run: node scripts/windows-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: nazif-windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            screenshots/*.png
+          retention-days: 14

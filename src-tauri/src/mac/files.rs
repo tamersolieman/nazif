@@ -1,8 +1,8 @@
 //! Large and old files, and duplicates. Read-only.
 
-use crate::safe_delete::{self, Guard, Policy};
-use crate::scan::{days_old, name_of, Scan};
-use crate::walk::{disk_bytes, personal_files};
+use crate::mac::safe_delete::{self, Guard, Policy};
+use crate::mac::scan::{days_old, name_of, Scan};
+use crate::mac::walk::{disk_bytes, personal_files};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
@@ -121,7 +121,7 @@ pub fn duplicates(home: &Path) -> Scan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     #[test]
     fn duplicates_match_by_content_and_keep_the_original() {

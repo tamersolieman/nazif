@@ -1,8 +1,8 @@
 //! Space Lens: how big each folder in the home folder is. Read-only.
 
-use crate::safe_delete::{self, Guard, Policy};
-use crate::scan::{name_of, Scan};
-use crate::walk::{cloud_only, disk_bytes};
+use crate::mac::safe_delete::{self, Guard, Policy};
+use crate::mac::scan::{name_of, Scan};
+use crate::mac::walk::{cloud_only, disk_bytes};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -100,7 +100,7 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     #[test]
     fn folder_sizes_add_up_and_protected_folders_are_marked() {

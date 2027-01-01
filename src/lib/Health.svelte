@@ -4,6 +4,7 @@
   import Icon from './Icon.svelte'
   import Orb from './Orb.svelte'
   import { openPane } from './backend'
+  import { windows } from './platform'
   import { checks, verdict, type Check, type Level } from './health'
   import { reading } from './reading.svelte'
   import { prefs, t, type Key } from './prefs.svelte'
@@ -83,7 +84,7 @@
         <div class="word" role="status">
           <span>{t('health.your')}</span>
           <b style="color:{overall ? (prefs.theme === 'dark' ? COLOR[overall] : mix(COLOR[overall], '#000000', 0.4)) : 'var(--tx2)'}">{overall ? t(`health.${overall}`) : t(reading.failed || h ? 'health.unread' : 'health.checking')}</b>
-          {#if h}<span>{fill('health.count', { count: `${good} / ${list.length}` })}</span>{/if}
+          {#if h && overall}<span>{fill('health.count', { count: `${good} / ${list.length}` })}</span>{/if}
         </div>
       </div>
       <div class="model"><bdi>{h?.model ?? ''}</bdi><small><bdi dir="ltr">{[h?.chip, h?.macos && `macOS ${h.macos}`].filter(Boolean).join(' · ')}</bdi></small></div>
@@ -99,7 +100,7 @@
           {:else if todo.go}<button class="btn" onclick={todo.run}>{todo.go}</button>{/if}
         </div>
       {:else}
-        <div class="calm">{#if h}<div class="calm-art"><Icon kind="home" /></div><b>{t('health.calm')}</b>{:else}<b>{t(reading.failed ? 'health.unread' : 'health.checking')}</b>{/if}</div>
+        <div class="calm">{#if h && overall}<div class="calm-art"><Icon kind="home" /></div><b>{t('health.calm')}</b>{:else}<b>{t(reading.failed || h ? 'health.unread' : 'health.checking')}</b>{/if}</div>
       {/each}
     </section>
   </div>
@@ -109,11 +110,14 @@
   {/if}
 
   <p class="foot in" style="--i:8">{t('health.note')}</p>
-  <div class="foot end in" style="--i:8">
-    {#if access}<p>{t('health.scan.note')}</p>
-    {:else}<p role="status">{t('home.access.off')}</p><button class="pill" onclick={onaccess}>{t('home.access.fix')}</button>{/if}
-  </div>
-  <div class="orbit"><Orb label={t('home.scan')} disabled={cleanup.stage === 'scanning' || cleanup.stage === 'working'} onclick={() => smart.scan()} /></div>
+  <!-- Smart Care is not on Windows yet, so neither is its button. -->
+  {#if !windows}
+    <div class="foot end in" style="--i:8">
+      {#if access}<p>{t('health.scan.note')}</p>
+      {:else}<p role="status">{t('home.access.off')}</p><button class="pill" onclick={onaccess}>{t('home.access.fix')}</button>{/if}
+    </div>
+    <div class="orbit"><Orb label={t('home.scan')} disabled={cleanup.stage === 'scanning' || cleanup.stage === 'working'} onclick={() => smart.scan()} /></div>
+  {/if}
 </div>
 
 {#snippet vitals(h: NonNullable<typeof reading.data>)}

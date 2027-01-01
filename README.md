@@ -1,6 +1,6 @@
 # Nazif (نظيف)
 
-A personal Mac cleaner app built with Tauri 2. Mac first, Windows later.
+A personal cleaner app built with Tauri 2, for Mac, with a Windows version on the way.
 
 ## Run it
 
@@ -12,6 +12,17 @@ npm run app     # build, sign and install to /Applications/Nazif.app
 
 Signing uses the certificate named in `APPLE_SIGNING_IDENTITY` (default `Shush Local Dev`).
 Keep the same certificate, or macOS will ask for Full Disk Access again.
+
+## Windows
+
+Screens are shared. `src-tauri/src/shared` is built everywhere, `mac` and `win` only on their own
+system. Labels that name Mac things are replaced by `src/locales/windows.*.json`, and
+`tauri.windows.conf.json` sets the window and installer. So far the Windows app only opens.
+
+GitHub builds the installer, installs it and tries it (`.github/workflows/windows.yml`); the
+installer and screenshots are in the run's `nazif-windows` download. Windows will warn about an
+unknown publisher: More info, then Run anyway. To see the Windows screens in a browser, run
+`npm run dev` and add `?os=windows` to the address.
 
 ## A new version
 

@@ -1,10 +1,10 @@
 //! Near-identical photos. Read-only. Two pictures match when a small grey copy of
 //! each has almost the same light and dark pattern.
 
-use crate::files::roots;
-use crate::safe_delete::{self, Guard, Policy};
-use crate::scan::Scan;
-use crate::walk::personal_files;
+use crate::mac::files::roots;
+use crate::mac::safe_delete::{self, Guard, Policy};
+use crate::mac::scan::Scan;
+use crate::mac::walk::personal_files;
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL};
 use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo};
 use objc2_image_io::{kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize, CGImageSource};
@@ -133,7 +133,7 @@ fn bmp(rgbx: &[u8], w: usize, h: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::tests::Fake;
+    use crate::mac::scan::tests::Fake;
 
     /// A picture with soft blocks; `seed` changes the pattern, `tint` nudges brightness.
     fn picture(w: usize, h: usize, seed: usize, tint: u8) -> Vec<u8> {
@@ -159,7 +159,7 @@ mod tests {
         let prints = ["a.bmp", "b.bmp", "c.bmp"].iter().filter_map(|n| fingerprint(dir.join(n), std::fs::metadata(dir.join(n)).unwrap().len())).collect::<Vec<_>>();
         assert_eq!(prints.len(), 3);
         let groups = group(prints);
-        let names: Vec<_> = groups.iter().map(|g| g.iter().map(|p| crate::scan::name_of(&p.path)).collect::<Vec<_>>()).collect();
+        let names: Vec<_> = groups.iter().map(|g| g.iter().map(|p| crate::mac::scan::name_of(&p.path)).collect::<Vec<_>>()).collect();
         assert_eq!(names, [["a.bmp", "b.bmp"]]);
         assert!(preview(&dir.join("a.bmp")).is_some_and(|b| b.starts_with(b"BM")));
     }

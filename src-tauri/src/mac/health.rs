@@ -1,75 +1,15 @@
 //! What Home shows about the Mac. Reads only; anything that cannot be read is
 //! left as `None`, never guessed.
 
-use crate::safe_delete::{LogEntry, Mode};
-use serde::{Deserialize, Serialize};
+use crate::mac::safe_delete::{LogEntry, Mode};
+pub use crate::shared::health::{Backup, Battery, Cleared, Health, Memory, Storage};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const DAY: u64 = 86_400;
-
-#[derive(Serialize, Default)]
-pub struct Health {
-    model: Option<String>,
-    chip: Option<String>,
-    macos: Option<String>,
-    storage: Option<Storage>,
-    /// `None` on a Mac without a battery.
-    battery: Option<Battery>,
-    memory: Option<Memory>,
-    backup: Backup,
-    /// `Some(true)` when the drive reports itself healthy.
-    disk: Option<bool>,
-    uptime_days: Option<u64>,
-    cleared: Cleared,
-}
-
-#[derive(Serialize)]
-struct Storage {
-    name: String,
-    free: u64,
-    total: u64,
-    /// Free space counts what macOS can purge, as Finder does.
-    purgeable: bool,
-    /// (day since 1970, free bytes), one reading a day, oldest first.
-    trend: Vec<(u64, u64)>,
-}
-
-#[derive(Serialize, Debug, PartialEq, Default)]
-struct Battery {
-    capacity: Option<u8>,
-    cycles: Option<u32>,
-}
-
-#[derive(Serialize)]
-struct Memory {
-    /// "good", "look" or "act"
-    pressure: &'static str,
-    used: u64,
-    total: u64,
-    heaviest: Vec<(String, u64)>,
-}
-
-#[derive(Serialize, Default, Debug, PartialEq)]
-#[serde(tag = "state", content = "days", rename_all = "lowercase")]
-enum Backup {
-    Done(u64),
-    None,
-    #[default]
-    Unknown,
-}
-
-#[derive(Serialize, Default, Debug, PartialEq)]
-pub struct Cleared {
-    /// When the oldest entry of the history was made.
-    since: Option<u64>,
-    cleanup: u64,
-    apps: u64,
-    files: u64,
-    trash: u64,
-}
 
 fn run(program: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(program).args(args).output().ok()?;
@@ -126,7 +66,7 @@ fn memory() -> Option<Memory> {
         "4" => "act",
         _ => return None,
     };
-    let (used, total) = crate::tray::memory();
+    let (used, total) = crate::mac::tray::memory();
     let heaviest = run("/bin/ps", &["-axo", "rss=,comm="]).map(|s| heaviest(&s)).unwrap_or_default();
     Some(Memory { pressure, used, total, heaviest })
 }
@@ -167,7 +107,7 @@ fn volume(home: &Path) -> Option<(String, u64, u64, bool)> {
     match number(free_key).filter(|&f| f > 0) {
         Some(free) => Some((name, free, total, true)),
         None => {
-            let (total, used) = crate::disk(home);
+            let (total, used) = crate::mac::disk(home);
             (total > 0).then(|| (name, total - used, total, false))
         }
     }
@@ -237,7 +177,7 @@ pub fn check(home: &Path, store: &Path, log: &Path) -> Health {
         let backup = s.spawn(backup);
         let disk = s.spawn(|| run("/usr/sbin/diskutil", &["info", "/"]).and_then(|t| smart(&t)));
         let cleared = s.spawn(|| {
-            let rows = crate::safe_delete::read_log(log, usize::MAX).unwrap_or_default();
+            let rows = crate::mac::safe_delete::read_log(log, usize::MAX).unwrap_or_default();
             let missing = |p: &Path| std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
             cleared(&rows, missing)
         });
