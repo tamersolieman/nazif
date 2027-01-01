@@ -38,7 +38,27 @@ fn key(p: &Path) -> PathBuf {
     PathBuf::from(p.to_string_lossy().to_lowercase())
 }
 
+/// Sealed for cleaning rules. A single file the person ticks themselves may go
+/// to the Recycle Bin, wherever these folders really are, OneDrive included.
+const PERSONAL: &[&str] = &["Documents", "Desktop", "Pictures", "Videos", "Music"];
+
+/// What kind of choice produced a plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Policy {
+    /// Automatic cleaning rules: everything sealed stays shut.
+    #[default]
+    Rule,
+    /// Files and folders the person picked: single files in personal folders are allowed.
+    Personal,
+}
+
+/// A file OneDrive or another service keeps online: reading it would download it.
+pub fn cloud_only(m: &Metadata) -> bool {
+    attributes(m) & CLOUD != 0
+}
+
 pub struct Guard {
+    personal: Vec<PathBuf>,
     sealed: Vec<PathBuf>,
     kept: Vec<PathBuf>,
     home: PathBuf,
@@ -53,11 +73,13 @@ impl Guard {
         let under = |names: &[&str]| names.iter().map(|n| if n.is_empty() { home.clone() } else { home.join(n) }).collect::<Vec<_>>();
         let mut sealed = under(SEALED);
         sealed.extend(folders.personal.iter().chain(&folders.system).map(|p| real(p)));
+        let mut personal = under(PERSONAL);
+        personal.extend(folders.personal.iter().map(|p| real(p)));
         let mut kept = under(KEPT);
         kept.extend([real(&folders.downloads), real(&folders.temp)]);
         let bins: Vec<PathBuf> = folders.bins.iter().map(|p| real(p)).collect();
         let shown = sealed.iter().chain(&kept).cloned().collect();
-        Self { shown, sealed: sealed.iter().map(|p| key(p)).collect(), kept: kept.iter().map(|p| key(p)).collect(), home: key(&home), bins: bins.iter().map(|p| key(p)).collect() }
+        Self { personal: personal.iter().map(|p| key(p)).collect(), shown, sealed: sealed.iter().map(|p| key(p)).collect(), kept: kept.iter().map(|p| key(p)).collect(), home: key(&home), bins: bins.iter().map(|p| key(p)).collect() }
     }
 
     /// For the Settings screen.
@@ -69,7 +91,7 @@ impl Guard {
     }
 
     /// Returns the real path of `path` if it may be removed by a rule limited to `root`.
-    fn check(&self, root: &Path, path: &Path) -> Result<PathBuf, Blocked> {
+    fn check(&self, root: &Path, path: &Path, policy: Policy) -> Result<PathBuf, Blocked> {
         if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
             return Err(Blocked::BadPath);
         }
@@ -88,7 +110,8 @@ impl Guard {
         }
         let in_bin = self.bins.iter().any(|b| k.parent() == Some(b.as_path()));
         let in_any_bin = k.components().any(|c| c.as_os_str() == "$recycle.bin");
-        let sealed = self.sealed.iter().any(|s| k.starts_with(s));
+        let own_file = policy == Policy::Personal && meta.is_file() && self.personal.iter().any(|p| k.starts_with(p));
+        let sealed = !own_file && self.sealed.iter().any(|s| k.starts_with(s));
         // Also covers any folder that contains a protected one.
         let holds_protected = self.sealed.iter().chain(&self.kept).chain(&self.bins).any(|s| s.starts_with(&k));
         let other_user = self.home.parent().is_some_and(|users| users.parent().is_some() && k.starts_with(users) && !k.starts_with(&self.home));
@@ -96,7 +119,9 @@ impl Guard {
             return Err(Blocked::Protected);
         }
         // Outside the bin, links and junctions are left as they are.
-        if !in_bin && attributes(&meta) & REPARSE_POINT != 0 {
+        // A picked file may carry OneDrive's own mark without being a link.
+        let linked = if policy == Policy::Personal && meta.is_file() { meta.file_type().is_symlink() } else { attributes(&meta) & REPARSE_POINT != 0 };
+        if !in_bin && linked {
             return Err(Blocked::Protected);
         }
         Ok(real_path)
@@ -144,6 +169,7 @@ pub struct Item {
 #[derive(Debug)]
 pub struct Plan {
     root: PathBuf,
+    policy: Policy,
     pub items: Vec<Item>,
 }
 
@@ -159,7 +185,7 @@ fn walk(path: &Path, out: &mut Contents) {
     let Ok(meta) = fs::symlink_metadata(path) else { return };
     if attributes(&meta) & CLOUD != 0 {
         out.cloud = true;
-    } else if attributes(&meta) & REPARSE_POINT != 0 {
+    } else if meta.file_type().is_symlink() {
         out.files.push(path.to_path_buf());
     } else if meta.is_dir() {
         for entry in fs::read_dir(path).into_iter().flatten().flatten() {
@@ -178,20 +204,34 @@ fn contents(path: &Path) -> Contents {
 }
 
 pub fn preview(guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    preview_as(Policy::Rule, guard, root, paths)
+}
+
+pub fn preview_as(policy: Policy, guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    plan(policy, guard, root, paths, true)
+}
+
+/// The same checks without measuring, for lists that already know their sizes.
+/// `remove` looks inside again before it touches anything.
+pub fn preview_unmeasured(policy: Policy, guard: &Guard, root: &Path, paths: &[PathBuf]) -> Plan {
+    plan(policy, guard, root, paths, false)
+}
+
+fn plan(policy: Policy, guard: &Guard, root: &Path, paths: &[PathBuf], measure: bool) -> Plan {
     let items = paths
         .iter()
         .map(|p| {
             let refused = |b| Item { path: p.clone(), from: None, bytes: 0, files: 0, blocked: Some(b), id: Identity::default() };
-            let real = match guard.check(root, p) {
+            let real = match guard.check(root, p, policy) {
                 Ok(real) => real,
                 Err(b) => return refused(b),
             };
             let Ok(meta) = fs::symlink_metadata(&real) else { return refused(Blocked::Missing) };
-            let c = contents(&real);
+            let c = if measure { contents(&real) } else { Contents::default() };
             Item { path: real, from: None, bytes: c.bytes, files: c.files.len() as u64, blocked: c.cloud.then_some(Blocked::CloudOnly), id: identity(&meta) }
         })
         .collect();
-    Plan { root: root.to_path_buf(), items }
+    Plan { root: root.to_path_buf(), policy, items }
 }
 
 fn delete_forever(path: &Path) -> io::Result<()> {
@@ -231,7 +271,7 @@ pub fn remove(guard: &Guard, plan: &Plan, index: usize, mode: Mode, log: &Path, 
     if let Some(b) = item.blocked {
         return Outcome::Refused(b);
     }
-    let real = match guard.check(&plan.root, &item.path) {
+    let real = match guard.check(&plan.root, &item.path, plan.policy) {
         Ok(real) => real,
         Err(b) => return Outcome::Refused(b),
     };
@@ -285,7 +325,9 @@ pub fn restore(folders: &Folders, log: &Path, time: u64, path: &Path) -> io::Res
     let held = entry.trashed.clone().ok_or_else(|| io::Error::other("not in the Recycle Bin"))?;
     let in_bin = held.parent().is_some_and(|p| folders.bins.iter().any(|b| key(b) == key(p)));
     let plain_path = !entry.path.components().any(|c| c == Component::ParentDir);
-    if !in_bin || !plain_path || !key(&entry.path).starts_with(key(&folders.home)) {
+    // Under the home folder, or a personal folder that lives elsewhere.
+    let ours = [&folders.home, &folders.downloads, &folders.temp].into_iter().chain(&folders.personal).any(|p| key(&entry.path).starts_with(key(p)));
+    if !in_bin || !plain_path || !ours {
         return Err(io::Error::other("this item cannot be put back from here"));
     }
     if fs::symlink_metadata(&entry.path).is_ok() {
@@ -294,7 +336,8 @@ pub fn restore(folders: &Folders, log: &Path, time: u64, path: &Path) -> io::Res
     if let Some(parent) = entry.path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::rename(&held, &entry.path)?;
+    // Never onto something that appeared in the meantime.
+    crate::win::organize_os::rename_new(&held, &entry.path)?;
     if let Some(info) = bin::info_of(&held) {
         let _ = fs::remove_file(info);
     }
@@ -391,6 +434,19 @@ pub mod tests {
         let drive = PathBuf::from(r"C:\");
         let system = preview(&this, &drive, &[windows.clone(), windows.join("System32"), PathBuf::from(std::env::var_os("ProgramFiles").unwrap()), PathBuf::from(std::env::var_os("USERPROFILE").unwrap())]);
         assert!(system.items.iter().all(|i| i.blocked == Some(Blocked::Protected)), "{system:?}");
+    }
+
+    #[test]
+    fn a_picked_file_in_a_personal_folder_may_go_but_not_the_folder() {
+        let f = Fake::new("personal");
+        let pick = |p: &str| preview_as(Policy::Personal, &f.guard(), &f.home, &[f.path(p)]).items[0].blocked;
+        f.file(r"Documents\sub\x.bin");
+        assert_eq!(pick(r"Documents\keep.txt"), None);
+        assert_eq!(pick(r"Documents\sub"), Some(Blocked::Protected));
+        assert_eq!(pick("Documents"), Some(Blocked::Protected));
+        assert_eq!(pick("AppData"), Some(Blocked::Protected));
+        let plan = preview_as(Policy::Personal, &f.guard(), &f.home, &[f.path(r"Documents\keep.txt")]);
+        assert_eq!(f.remove(&plan, Mode::Trash), Outcome::Removed);
     }
 
     #[test]

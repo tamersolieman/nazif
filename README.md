@@ -19,7 +19,8 @@ Screens are shared. `src-tauri/src/shared` is built everywhere, `mac` and `win` 
 system. Labels that name Mac things are replaced by `src/locales/windows.*.json`, and
 `tauri.windows.conf.json` sets the window and installer. Windows has its own removal engine in `src-tauri/src/win`: protected folders, the Recycle Bin
 (an item Windows would delete for good is left where it is), the same history and restore. So far
-Home, Cleanup, Downloads, History and Settings work.
+Home, Cleanup, Files, Organize, Space, History and Settings work. Organize and Space use the
+same journal and screens as the Mac; what differs is in `win/organize_os.rs` and `win/lens.rs`.
 
 GitHub builds the installer, installs it and tries it (`.github/workflows/windows.yml`); the
 installer and screenshots are in the run's `nazif-windows` download. Windows will warn about an

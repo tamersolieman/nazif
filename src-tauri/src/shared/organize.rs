@@ -1,15 +1,19 @@
 //! Tidies one folder into subfolders. It only ever renames inside the chosen
 //! folder: nothing is deleted or replaced, every move is written down before it
-//! happens, and it can all be put back.
+//! happens, and it can all be put back. What each system does its own way is in
+//! `organize_os`.
 
-use crate::mac::safe_delete::is_package;
-use crate::mac::walk::{cloud_only, disk_bytes};
+#[cfg(target_os = "macos")]
+use crate::mac::organize_os as os;
+#[cfg(windows)]
+use crate::win::organize_os as os;
+
+pub use os::{allowed_root, open_files};
+
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -21,7 +25,7 @@ const OWN_NAMES: &[&str] = &[
 ];
 
 /// Folders that are really a library or an app. They are never moved or opened.
-const LIBRARIES: &[&str] = &[
+pub const LIBRARIES: &[&str] = &[
     "app", "photoslibrary", "aplibrary", "musiclibrary", "tvlibrary", "imovielibrary", "fcpbundle", "logicx",
     "bundle", "framework", "sparsebundle",
 ];
@@ -46,11 +50,11 @@ fn kind_of(name: &str) -> &'static str {
     }
 }
 
-fn has_extension(name: &str, list: &[&str]) -> bool {
+pub fn has_extension(name: &str, list: &[&str]) -> bool {
     name.rsplit_once('.').is_some_and(|(_, e)| list.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-fn holds_project(dir: &Path) -> bool {
+pub fn holds_project(dir: &Path) -> bool {
     PROJECT_FILES.iter().any(|f| dir.join(f).exists())
         || fs::read_dir(dir).into_iter().flatten().flatten().any(|e| has_extension(&e.file_name().to_string_lossy(), &["xcodeproj", "xcworkspace"]))
 }
@@ -69,47 +73,12 @@ fn holds_library(dir: &Path) -> bool {
     fs::read_dir(dir).into_iter().flatten().flatten().any(|e| has_extension(&e.file_name().to_string_lossy(), &["photoslibrary", "aplibrary", "musiclibrary", "tvlibrary", "imovielibrary"]))
 }
 
-fn synced(dir: &Path, name: &str) -> bool {
+pub fn synced(dir: &Path, name: &str) -> bool {
     let n = name.to_lowercase();
     ["dropbox", "google drive", "icloud drive", "box", "box sync", "pcloud drive", "mega"].contains(&n.as_str())
         || n.starts_with("onedrive")
         || n.starts_with("creative cloud files")
         || [".dropbox", ".dropbox.cache", ".tmp.drivedownload"].iter().any(|m| dir.join(m).exists())
-}
-
-/// Why a folder cannot be organized, as a word the screen translates.
-pub fn allowed_root(home: &Path, root: &Path) -> Result<PathBuf, &'static str> {
-    let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
-    let real = root.canonicalize().map_err(|_| "missing")?;
-    if !real.is_dir() {
-        return Err("missing");
-    }
-    let (under_home, rest) = if let Ok(rest) = real.strip_prefix(&home) {
-        (true, rest.to_path_buf())
-    } else if let Ok(rest) = real.strip_prefix("/Users/Shared") {
-        (false, rest.to_path_buf())
-    } else if let Ok(rest) = real.strip_prefix("/Volumes") {
-        // The disk itself, then what is on it.
-        (false, rest.components().skip(1).collect())
-    } else {
-        return Err("system");
-    };
-    let names: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-    if under_home && names.is_empty() {
-        return Err("home");
-    }
-    let first = names.first().map(|n| n.to_lowercase()).unwrap_or_default();
-    let reserved: &[&str] = if under_home { &["library", "applications"] } else { &["library", "applications", "system", "users", "private"] };
-    if reserved.contains(&first.as_str()) || names.iter().any(|n| n.starts_with('.')) {
-        return Err("system");
-    }
-    if real.ancestors().any(|a| has_extension(&a.file_name().unwrap_or_default().to_string_lossy(), LIBRARIES)) {
-        return Err("library");
-    }
-    if holds_project(&real) || real.ancestors().take_while(|a| *a != home && a.parent().is_some()).any(|a| a.join(".git").exists()) {
-        return Err("code");
-    }
-    Ok(real)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -145,24 +114,27 @@ fn millis(t: io::Result<SystemTime>) -> Option<u64> {
 
 fn size_of(path: &Path, meta: &Metadata) -> u64 {
     if !meta.is_dir() {
-        return disk_bytes(meta);
+        return os::disk_bytes(meta);
     }
     // Another disk mounted inside is not part of this folder.
-    fs::read_dir(path).into_iter().flatten().flatten().filter_map(|e| fs::symlink_metadata(e.path()).ok().filter(|m| m.dev() == meta.dev()).map(|m| size_of(&e.path(), &m))).sum()
+    fs::read_dir(path).into_iter().flatten().flatten().filter_map(|e| fs::symlink_metadata(e.path()).ok().filter(|m| os::same_disk(m, meta)).map(|m| size_of(&e.path(), &m))).sum()
 }
 
-fn reason(path: &Path, name: &str, meta: &Metadata, device: u64, open: &HashSet<PathBuf>, made: &HashSet<PathBuf>) -> Option<&'static str> {
+fn reason(path: &Path, name: &str, meta: &Metadata, root: &Metadata, open: &HashSet<PathBuf>, made: &HashSet<PathBuf>) -> Option<&'static str> {
     if meta.file_type().is_symlink() {
         return Some("link");
     }
-    if meta.dev() != device {
+    if !os::same_disk(meta, root) {
         return Some("disk");
+    }
+    if os::online_only(path, meta) {
+        return Some("online");
     }
     if has_extension(name, UNFINISHED) || sibling(path, ".part").exists() || sibling(path, ".aria2").exists() {
         return Some("part");
     }
     if meta.is_dir() {
-        if has_extension(name, LIBRARIES) || holds_library(path) {
+        if has_extension(name, LIBRARIES) || holds_library(path) || os::app_folder(path) {
             return Some("library");
         }
         let lower = name.to_lowercase();
@@ -198,7 +170,7 @@ fn is_month(name: &str) -> bool {
 impl Session {
     /// Reads the direct children of `dir`. Nothing is changed.
     fn read(&mut self, dir: &Path, parent: Option<&str>, open: &HashSet<PathBuf>, made: &HashSet<PathBuf>) -> Vec<Entry> {
-        let Ok(device) = fs::symlink_metadata(&self.root).map(|m| m.dev()) else { return Vec::new() };
+        let Ok(root) = fs::symlink_metadata(&self.root) else { return Vec::new() };
         let mut found: Vec<Entry> = fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -206,22 +178,23 @@ impl Session {
             .filter_map(|e| {
                 let path = e.path();
                 let name = e.file_name().to_str()?.to_string();
+                let meta = fs::symlink_metadata(&path).ok()?;
                 // Hidden files, and Office's lock files, are left alone and not listed.
-                if name.starts_with('.') || name.starts_with("~$") || name == "Icon\r" {
+                if name.starts_with('.') || name.starts_with("~$") || os::hidden(&name, &meta) {
                     return None;
                 }
-                let meta = fs::symlink_metadata(&path).ok()?;
-                let stay = reason(&path, &name, &meta, device, open, made);
+                let stay = reason(&path, &name, &meta, &root, open, made);
+                let (dev, ino, ..) = os::stamp(&path, &meta)?;
                 let library = has_extension(&name, LIBRARIES);
                 Some(Entry {
                     id: 0,
-                    folder: meta.is_dir() && !is_package(&path),
-                    kind: if meta.is_dir() && !is_package(&path) { "folder" } else if library { "other" } else { kind_of(&name) },
+                    folder: meta.is_dir() && !os::is_package(&path),
+                    kind: if meta.is_dir() && !os::is_package(&path) { "folder" } else if library { "other" } else { kind_of(&name) },
                     bytes: size_of(&path, &meta),
                     added: millis(meta.created()).or_else(|| millis(meta.modified())).unwrap_or(0),
                     stay,
                     parent: parent.map(str::to_string),
-                    seen: (meta.dev(), meta.ino()),
+                    seen: (dev, ino),
                     name,
                     path,
                 })
@@ -262,7 +235,7 @@ pub struct Move {
 }
 
 pub fn valid_name(name: &str) -> bool {
-    !name.trim().is_empty() && name == name.trim() && !name.starts_with('.') && name.len() <= 200 && !name.contains(['/', ':', '\0']) && !has_extension(name, LIBRARIES)
+    !name.trim().is_empty() && name == name.trim() && !name.starts_with('.') && name.len() <= 200 && !name.contains(['/', ':', '\0']) && !has_extension(name, LIBRARIES) && os::valid_name(name)
 }
 
 fn exists(path: &Path) -> bool {
@@ -272,7 +245,7 @@ fn exists(path: &Path) -> bool {
 fn same_content(a: &Path, b: &Path) -> bool {
     let (Ok(x), Ok(y)) = (fs::symlink_metadata(a), fs::symlink_metadata(b)) else { return false };
     // Reading a file that only lives in iCloud would download it.
-    if !x.is_file() || !y.is_file() || x.len() != y.len() || cloud_only(&x) || cloud_only(&y) {
+    if !x.is_file() || !y.is_file() || x.len() != y.len() || os::cloud_only(&x) || os::cloud_only(&y) {
         return false;
     }
     let hash = |p: &Path| {
@@ -318,18 +291,6 @@ fn numbered(name: &str, folder: bool, n: u32) -> String {
     }
 }
 
-/// Renames without ever replacing what is already at `to`.
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
-    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
-    let (from, to) = (c(from)?, c(to)?);
-    // SAFETY: both are valid NUL-terminated strings that outlive the call.
-    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Step {
     pub from: PathBuf,
@@ -345,7 +306,7 @@ pub struct Step {
 impl Step {
     /// Is what sits at `path` still exactly what was moved?
     fn is_at(&self, path: &Path) -> bool {
-        fs::symlink_metadata(path).is_ok_and(|m| (m.dev(), m.ino()) == (self.dev, self.ino) && (self.folder || (m.len(), m.mtime()) == (self.len, self.mtime)))
+        fs::symlink_metadata(path).ok().and_then(|m| os::stamp(path, &m)).is_some_and(|(dev, ino, len, mtime)| (dev, ino) == (self.dev, self.ino) && (self.folder || (len, mtime) == (self.len, self.mtime)))
     }
 }
 
@@ -426,7 +387,7 @@ pub struct Moved {
 /// Moves the chosen entries. `open` is what apps have open right now.
 pub fn apply(session: &mut Session, moves: &[Move], open: &HashSet<PathBuf>, journal: &Path) -> io::Result<Moved> {
     let root = session.root.clone();
-    if root.canonicalize()? != root {
+    if os::canonical(&root)? != root {
         return Err(io::Error::other("the folder has changed"));
     }
     let time = millis(Ok(SystemTime::now())).unwrap_or(0).max(runs(journal).first().map_or(0, |r| r.time + 1));
@@ -442,12 +403,12 @@ pub fn apply(session: &mut Session, moves: &[Move], open: &HashSet<PathBuf>, jou
             continue;
         }
         let dir = root.join(&m.folder);
-        let unchanged = fs::symlink_metadata(&e.path).is_ok_and(|x| (x.dev(), x.ino()) == e.seen)
-            && e.path.parent().is_some_and(|p| p.canonicalize().is_ok_and(|real| real == p && real.starts_with(&root)));
+        let unchanged = fs::symlink_metadata(&e.path).ok().and_then(|x| os::stamp(&e.path, &x)).is_some_and(|(dev, ino, ..)| (dev, ino) == e.seen)
+            && e.path.parent().is_some_and(|p| os::canonical(p).is_ok_and(|real| real == p && real.starts_with(&root)));
         // The target is a plain folder in the chosen one: not a link, project or library.
         let target = valid_name(&m.folder)
             && match fs::symlink_metadata(&dir) {
-                Ok(d) => d.is_dir() && d.dev() == e.seen.0 && !holds_project(&dir) && !holds_library(&dir),
+                Ok(d) => d.is_dir() && fs::symlink_metadata(&root).is_ok_and(|r| os::same_disk(&d, &r)) && !holds_project(&dir) && !holds_library(&dir),
                 Err(x) => x.kind() == io::ErrorKind::NotFound,
             };
         let busy = open.iter().any(|o| o.starts_with(&e.path));
@@ -474,11 +435,15 @@ pub fn apply(session: &mut Session, moves: &[Move], open: &HashSet<PathBuf>, jou
         }
         taken.insert(to.to_string_lossy().to_lowercase());
         let meta = fs::symlink_metadata(&e.path)?;
+        let Some((dev, ino, len, mtime)) = os::stamp(&e.path, &meta) else {
+            failed_names.push(e.name.clone());
+            continue;
+        };
         if !exists(&dir) && !created.contains(&dir) {
             created.push(dir.clone());
         }
         folders.insert(m.folder.to_lowercase());
-        steps.push(Step { from: e.path.clone(), to, bytes: e.bytes, folder: meta.is_dir(), dev: meta.dev(), ino: meta.ino(), len: meta.len(), mtime: meta.mtime() });
+        steps.push(Step { from: e.path.clone(), to, bytes: e.bytes, folder: meta.is_dir(), dev, ino, len, mtime });
     }
     let listed = session.entries.len();
     session.entries.clear();
@@ -492,7 +457,7 @@ pub fn apply(session: &mut Session, moves: &[Move], open: &HashSet<PathBuf>, jou
     }
     let mut failed = Vec::new();
     for (i, s) in steps.iter().enumerate() {
-        if !s.is_at(&s.from) || rename_new(&s.from, &s.to).is_err() {
+        if !s.is_at(&s.from) || os::rename_new(&s.from, &s.to).is_err() {
             failed.push(i);
             failed_names.push(s.from.file_name().unwrap_or_default().to_string_lossy().into_owned());
         }
@@ -539,7 +504,7 @@ pub fn undo(journal: &Path, time: u64) -> io::Result<Undone> {
             if let Some(parent) = s.from.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            rename_new(&s.to, &s.from).is_ok()
+            os::rename_new(&s.to, &s.from).is_ok()
         };
         if ok {
             restored.push(i);
@@ -560,37 +525,62 @@ pub fn undo(journal: &Path, time: u64) -> io::Result<Undone> {
     Ok(out)
 }
 
-/// Programs that only look at files, for previews and search.
-const LOOKERS: &[&str] = &["Finder", "mds", "mds_stores", "mdworker", "mdworker_shared", "quicklookd", "QuickLookUIService", "fseventsd"];
-
-/// The paths under `root` that some app has open.
-pub fn open_files(root: &Path) -> HashSet<PathBuf> {
-    // SAFETY: getuid cannot fail.
-    let user = unsafe { libc::getuid() }.to_string();
-    let Ok(out) = std::process::Command::new("/usr/sbin/lsof").args(["-w", "-n", "-P", "-u", &user, "-F", "pcn"]).env("LC_ALL", "en_US.UTF-8").output() else {
-        return HashSet::new();
-    };
-    let own = std::process::id().to_string();
-    let (mut skip_process, mut skip_name) = (false, false);
-    let mut open = HashSet::new();
-    for line in out.stdout.split(|&b| b == b'\n') {
-        let Some((&tag, value)) = line.split_first() else { continue };
-        match tag {
-            b'p' => skip_process = value == own.as_bytes(),
-            b'c' => skip_name = LOOKERS.iter().any(|l| l.as_bytes() == value),
-            b'n' if !skip_process && !skip_name => {
-                let path = Path::new(std::ffi::OsStr::from_bytes(value));
-                if path != root && path.starts_with(root) {
-                    open.insert(path.to_path_buf());
-                }
-            }
-            _ => {}
-        }
-    }
-    open
+/// A folder as the screen names it.
+#[derive(Serialize)]
+pub struct Folder {
+    pub name: String,
+    /// For showing only, with the home folder written as "~".
+    pub path: String,
 }
 
-#[cfg(test)]
+/// One past move, for the history page.
+#[derive(Serialize)]
+pub struct MoveRow {
+    time: u64,
+    folder: Folder,
+    bytes: u64,
+    /// "name → Folder/name", for showing only.
+    files: Vec<String>,
+    moved: usize,
+    can_undo: bool,
+    undone: bool,
+}
+
+pub fn move_rows(journal: &Path, shown: impl Fn(&Path) -> Folder) -> Vec<MoveRow> {
+    runs(journal)
+        .into_iter()
+        .take(100)
+        .map(|run| {
+            let done: Vec<_> = run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)).map(|(_, s)| s).collect();
+            let inside = |p: &Path| p.strip_prefix(&run.root).unwrap_or(p).display().to_string();
+            MoveRow {
+                time: run.time,
+                folder: shown(&run.root),
+                bytes: done.iter().map(|s| s.bytes).sum(),
+                files: done.iter().take(200).map(|s| format!("{} → {}", inside(&s.from), inside(&s.to))).collect(),
+                moved: done.len(),
+                can_undo: !run.pending().is_empty(),
+                undone: !run.restored.is_empty() && run.pending().is_empty(),
+            }
+        })
+        .collect()
+}
+
+/// Organize's moves, in the removal log's columns: path is where it was.
+pub fn moves_csv(runs: &[Run]) -> String {
+    let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    let mut out = String::new();
+    for run in runs {
+        for (i, step) in run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)) {
+            let outcome = if run.restored.contains(&i) { "put back from" } else { "moved to" };
+            let cell = format!("{outcome} {}", step.to.to_string_lossy());
+            out += &format!("{},{},{},move,{}\n", run.time, quote(&step.from.to_string_lossy()), step.bytes, quote(&cell));
+        }
+    }
+    out
+}
+
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
     use crate::mac::scan::tests::Fake;
@@ -712,7 +702,7 @@ mod tests {
         assert_eq!(apply(&mut s, &moves, &HashSet::new(), &journal).unwrap().moved, 1);
         assert_eq!(fs::read_to_string(root.join("Documents/a.pdf")).unwrap(), "older");
         assert!(root.join("Documents/a 2.pdf").exists() && root.join("b.pdf").exists());
-        assert!(rename_new(&root.join("b.pdf"), &root.join("Documents/a.pdf")).is_err());
+        assert!(os::rename_new(&root.join("b.pdf"), &root.join("Documents/a.pdf")).is_err());
     }
 
     #[test]

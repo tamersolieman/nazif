@@ -4,6 +4,7 @@
 use crate::mac::files::roots;
 use crate::mac::safe_delete::{self, Guard, Policy};
 use crate::mac::scan::Scan;
+use crate::shared::images::{bmp, group, pattern, Print};
 use crate::mac::walk::personal_files;
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL};
 use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo};
@@ -12,7 +13,6 @@ use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
 const SMALLEST: u64 = 100_000;
-const CLOSE: u32 = 5;
 
 /// A reduced copy of a picture, at most `side` pixels, turned the right way up.
 fn thumbnail(path: &Path, side: i32) -> Option<CFRetained<CGImage>> {
@@ -38,40 +38,12 @@ fn draw(image: &CGImage, width: usize, height: usize, bytes: usize) -> Option<Ve
     Some(pixels)
 }
 
-struct Print {
-    path: PathBuf,
-    bytes: u64,
-    hash: u64,
-    shape: f64,
-}
-
 fn fingerprint(path: PathBuf, bytes: u64) -> Option<Print> {
     let image = thumbnail(&path, 64)?;
     let (w, h) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
     let grey = draw(&image, 9, 8, 1)?;
-    let hash = (0..64).fold(0u64, |bits, i| bits << 1 | u64::from(grey[i / 8 * 9 + i % 8] > grey[i / 8 * 9 + i % 8 + 1]));
-    // A blank or evenly shaded picture looks like every other one.
-    (6..=58).contains(&hash.count_ones()).then(|| Print { path, bytes, hash, shape: w as f64 / h.max(1) as f64 })
-}
-
-fn alike(a: &Print, b: &Print) -> bool {
-    (a.hash ^ b.hash).count_ones() <= CLOSE && (a.shape - b.shape).abs() < 0.05
-}
-
-/// Each group is compared with its first picture, so likeness cannot drift.
-fn group(mut prints: Vec<Print>) -> Vec<Vec<Print>> {
-    // The biggest first: it is the one suggested to keep.
-    prints.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.path.cmp(&b.path)));
-    let mut groups: Vec<Vec<Print>> = Vec::new();
-    for p in prints {
-        match groups.iter_mut().find(|g| alike(&g[0], &p)) {
-            Some(g) => g.push(p),
-            None => groups.push(vec![p]),
-        }
-    }
-    groups.retain(|g| g.len() > 1);
-    groups.sort_by_key(|g| std::cmp::Reverse(g[1..].iter().map(|p| p.bytes).sum::<u64>()));
-    groups
+    let hash = pattern(&grey)?;
+    Some(Print { path, bytes, hash, shape: w as f64 / h.max(1) as f64 })
 }
 
 pub fn similar(home: &Path) -> Scan {
@@ -107,27 +79,6 @@ pub fn preview(path: &Path) -> Option<Vec<u8>> {
     let image = thumbnail(path, 220)?;
     let (w, h) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
     Some(bmp(&draw(&image, w, h, 4)?, w, h))
-}
-
-/// `rgbx` rows run top to bottom.
-fn bmp(rgbx: &[u8], w: usize, h: usize) -> Vec<u8> {
-    let data = w * h * 4;
-    let mut out = Vec::with_capacity(54 + data);
-    out.extend(b"BM");
-    out.extend((54 + data as u32 as usize).to_le_bytes()[..4].iter());
-    out.extend([0; 4]);
-    out.extend(54u32.to_le_bytes());
-    out.extend(40u32.to_le_bytes());
-    out.extend((w as i32).to_le_bytes());
-    // Negative height: the first row is the top one.
-    out.extend((-(h as i32)).to_le_bytes());
-    out.extend(1u16.to_le_bytes());
-    out.extend(32u16.to_le_bytes());
-    out.extend([0; 24]);
-    for p in rgbx.chunks_exact(4) {
-        out.extend([p[2], p[1], p[0], 255]);
-    }
-    out
 }
 
 #[cfg(test)]

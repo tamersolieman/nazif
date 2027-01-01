@@ -19,6 +19,8 @@
   "similar.note": "Photos go to the Recycle Bin. One of each set is always kept.",
   "uninstall.note": "Moves to the Recycle Bin, so you can restore it.",
   "space.reveal": "Show in File Explorer",
+  "organize.stay.library": "A program folder, moving it would break it",
+  "similar.lead": "Compare side by side and keep the one you like. Nothing is ticked for you. iPhone HEIC photos need Microsoft’s HEIF Image Extensions.",
   "privacy.lead": "See what apps can access on your PC.",
   "menubar.setting": "Show by the clock",
   "menubar.note": "Closing the window then keeps Nazif by the clock.",

@@ -7,7 +7,6 @@
   import Review from './Review.svelte'
   import Scanner from './Scanner.svelte'
   import { areaIcon } from './looks'
-  import { windows } from './platform'
   import SelectAll from './SelectAll.svelte'
   import Thumb from './Thumb.svelte'
   import { downloads, dupes, fill, large, selectDuplicates, similar, size, total, type Item } from './scan.svelte'
@@ -16,8 +15,7 @@
   type Tab = 'downloads' | 'large' | 'dupes' | 'similar'
   let { tab = $bindable(), onlog }: { tab: Tab; onlog: () => void } = $props()
   let asking = $state(false)
-  // The other three come to Windows in the next step.
-  const tabs: Tab[] = windows ? ['downloads'] : ['downloads', 'large', 'dupes', 'similar']
+  const tabs: Tab[] = ['downloads', 'large', 'dupes', 'similar']
   const sessions = { downloads, large, dupes, similar }
   const session = $derived(sessions[tab])
   const busy = $derived(session.stage === 'scanning' || session.stage === 'working')
@@ -27,7 +25,7 @@
   const kinds = {
     video: /\.(mov|mp4|m4v|mkv|avi|webm)$/i,
     archive: /\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/i,
-    disk: /\.(dmg|iso|img|pkg|vmdk|qcow2)$/i,
+    disk: /\.(dmg|iso|img|pkg|vmdk|vhd|vhdx|qcow2)$/i,
   }
   let over = $state(true)
   let stale = $state(true)
@@ -46,7 +44,7 @@
     if (grouped) selectDuplicates(groups, on)
     else for (const i of rows) i.selected = on
   }
-  const folder = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
+  const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))) || '/'
   const heading = { downloads: 'downloads.title', large: 'large.title', dupes: 'dupes.title', similar: 'similar.title' } as const
   const lead = { downloads: 'downloads.lead', large: 'large.lead', dupes: 'dupes.lead', similar: 'similar.lead' } as const
 </script>
@@ -135,7 +133,7 @@
     action={t('confirm.move')} disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />
 </Review>
 {#if asking}
-  <Confirm title={fill('confirm.title', { total: size(total(chosen)) })} lines={[fill('confirm.items', { n: chosen.length }), fill('confirm.trash', { size: size(total(chosen)) })]}
+  <Confirm title={fill('confirm.title', { total: size(total(chosen)) })} lines={[fill('confirm.items', { n: chosen.length }), fill('confirm.trash', { size: size(total(chosen)) }), ...(chosen.some((i) => i.label === 'synced') ? [t('confirm.synced')] : [])]}
     danger={false} action={t('confirm.move')} oncancel={() => (asking = false)} onconfirm={() => { asking = false; session.remove() }} />
 {/if}
 

@@ -117,7 +117,7 @@
   </div>
   {#if asking}
     <Confirm title={fill('confirm.title', { total: size(chosenBytes) })}
-      lines={[...chosen.slice(0, 5).map((i) => isolate(i.path)), ...(chosen.length > 5 ? [fill('confirm.items', { n: chosen.length })] : []), fill('confirm.trash', { size: size(chosenBytes) })]}
+      lines={[...chosen.slice(0, 5).map((i) => isolate(i.path)), ...(chosen.length > 5 ? [fill('confirm.items', { n: chosen.length })] : []), fill('confirm.trash', { size: size(chosenBytes) }), ...(chosen.some((i) => i.label === 'synced') ? [t('confirm.synced')] : [])]}
       danger={false} action={t('confirm.move')} oncancel={() => (asking = false)} onconfirm={() => { asking = false; space.remove([...selected]) }} />
   {/if}
 {/if}

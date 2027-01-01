@@ -10,6 +10,7 @@
   import { t, type Key } from './prefs.svelte'
   import { fill, isolate, size } from './scan.svelte'
   import { organize as o, type Which } from './organizer.svelte'
+  import { windows } from './platform'
   import type { Item } from './sorting'
 
   let { onlog }: { onlog: () => void } = $props()
@@ -24,8 +25,9 @@
 
   const standard: { id: Which; icon: Kind }[] = [{ id: 'downloads', icon: 'cleanup' }, { id: 'documents', icon: 'home' }, { id: 'desktop', icon: 'files' }]
   const styles = ['smart', 'type', 'month'] as const
+  const slash = windows ? '\\' : '/'
   const folderLabel = $derived(o.folder === 'picked' ? (o.picked?.name ?? '') : t(`organize.${o.folder}`))
-  const folderPath = $derived(o.folder === 'picked' ? (o.picked?.path ?? '') : `~/${o.folder[0].toUpperCase()}${o.folder.slice(1)}`)
+  const folderPath = $derived(o.folder === 'picked' ? (o.picked?.path ?? '') : `~${slash}${o.folder[0].toUpperCase()}${o.folder.slice(1)}`)
 
   const ICONS: Record<string, Kind> = { invoices: 'apps', shots: 'files', images: 'privacy', documents: 'home', installers: 'performance', media: 'history', archives: 'tools', folders: 'cleanup', other: 'tools' }
   const icon = (key: string): Kind => ICONS[key] ?? (key.startsWith('group:') ? 'space' : key.startsWith('month:') ? 'history' : 'organize')
@@ -164,7 +166,7 @@
           {:else}
             <strong><bdi>{real ? o.name(current) : t(current === '_stay' ? 'organize.staying' : 'organize.clashes')}</bdi></strong>
           {/if}
-          <small>{#if real}<bdi dir="ltr">{folderPath}/{o.name(current)}/</bdi>{:else}{t(current === '_stay' ? 'organize.never' : 'organize.replace')}{/if}</small>
+          <small>{#if real}<bdi dir="ltr">{folderPath}{slash}{o.name(current)}{slash}</bdi>{:else}{t(current === '_stay' ? 'organize.never' : 'organize.replace')}{/if}</small>
         </div>
         {#if real}<button class="pill" onclick={() => (renaming ? saveName() : startRename())}>{t(renaming ? 'organize.save' : 'organize.rename')}</button>{/if}
       </header>
@@ -222,7 +224,7 @@
 
 {#if asking}
   <Confirm title={fill('organize.confirm.title', { n: o.moving.length, f: targets.length })}
-    lines={[fill('organize.confirm.inside', { folder: folderLabel }), t('organize.confirm.safe'), t('organize.confirm.undo'), t('organize.confirm.apps'), ...(targets.length <= 4 ? [targets.map(named).join(' · ')] : [])]}
+    lines={[...(o.synced ? [t('organize.confirm.synced')] : []), fill('organize.confirm.inside', { folder: folderLabel }), t('organize.confirm.safe'), t('organize.confirm.undo'), t('organize.confirm.apps'), ...(targets.length <= 4 ? [targets.map(named).join(' · ')] : [])]}
     action={t('organize.confirm.go')} danger={false} oncancel={() => (asking = false)} onconfirm={() => { asking = false; o.move() }} />
 {/if}
 

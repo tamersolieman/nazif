@@ -1,10 +1,11 @@
 // Installs the built Windows app, opens it and drives it through WebView2's
 // debugging port: both languages, both looks, one recycle and restore of a
-// made-up file, and the window buttons.
+// made-up file, and the window buttons. On the build machine it also organizes and
+// undoes, and finds large, duplicate and alike files, all made up.
 // Screenshots go to screenshots/. Run on Windows after `npx tauri build`.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -110,6 +111,84 @@ try {
   await run(`document.querySelectorAll('.tab')[9].click()`)
   await shot('history-ar-dark')
   assert.ok((await invoke('protected_folders')).includes('~\\Documents'))
+
+  // Phase 2 makes, moves and removes files, so only on the throwaway build machine.
+  if (process.env.CI) {
+    const home = process.env.USERPROFILE
+    const put = (folder, name, data) => { mkdirSync(join(home, folder), { recursive: true }); const p = join(home, folder, name); writeFileSync(p, data); return p }
+
+    // A folder is organized and undone with nothing lost.
+    const mine = ['nazif-org-a.pdf', 'nazif-org-b.png', 'nazif-org-ملف.txt'].map((n) => put('Downloads', n, n))
+    const listed = await invoke('organize_scan', { folder: 'downloads' })
+    const moves = listed.filter((e) => e.name.startsWith('nazif-org-')).map((e) => ({ id: e.id, folder: 'nazif-sorted', leave: false }))
+    assert.equal(moves.length, 3)
+    const moved = await invoke('organize_move', { moves })
+    assert.equal(moved.moved, 3, JSON.stringify(moved))
+    assert.ok(mine.every((p) => !existsSync(p)))
+    assert.equal((await invoke('organize_history'))[0].can_undo, true)
+    const undone = await invoke('organize_undo', { time: moved.time })
+    assert.equal(undone.restored, 3, JSON.stringify(undone))
+    assert.ok(mine.every((p, i) => readFileSync(p, 'utf8') === p.slice(p.lastIndexOf('\\') + 1)))
+    assert.equal(existsSync(join(home, 'Downloads', 'nazif-sorted')), false)
+    console.log('Organized three files and put them back.')
+
+    const big = Buffer.alloc(101_000_000, 7)
+    put('Videos', 'nazif-big.mp4', big)
+    put('Videos', 'nazif-big (1).mp4', big)
+    const large = await invoke('scan_area', { area: 'large' })
+    assert.equal(large.filter((f) => f.name.startsWith('nazif-big')).length, 2, JSON.stringify(large))
+    const dupes = (await invoke('scan_area', { area: 'dupes' })).filter((f) => f.name.startsWith('nazif-big'))
+    assert.deepEqual(dupes.map((f) => [f.name, f.selected]), [['nazif-big.mp4', false], ['nazif-big (1).mp4', true]])
+
+    // Two sizes of one picture, as plain bitmaps.
+    const bitmap = (w, h) => {
+      const out = Buffer.alloc(54 + w * h * 4)
+      out.write('BM')
+      for (const [at, value] of [[2, out.length], [10, 54], [14, 40], [18, w], [22, -h]]) out.writeInt32LE(value, at)
+      out.writeUInt16LE(1, 26)
+      out.writeUInt16LE(32, 28)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const cell = Math.floor((x * 9) / w) * 7 + Math.floor((y * 8) / h) * 13 + 29
+          const v = (cell * cell + cell) % 200
+          out.fill(v, 54 + (y * w + x) * 4, 54 + (y * w + x) * 4 + 3)
+        }
+      }
+      return out
+    }
+    put('Pictures', 'nazif-a.bmp', bitmap(450, 400))
+    put('Pictures', 'nazif-b.bmp', bitmap(360, 320))
+    const similar = (await invoke('scan_area', { area: 'similar' })).filter((f) => f.name.startsWith('nazif-'))
+    assert.deepEqual(similar.map((f) => [f.name, f.note]), [['nazif-a.bmp', 'best'], ['nazif-b.bmp', '']])
+    assert.match(await invoke('thumbnail', { id: similar[0].id }), /^data:image\/bmp;base64,Qk/)
+    // Whatever is asked, one of the two stays.
+    const done = await invoke('remove_items', { picks: [{ area: 'similar', ids: similar.map((f) => f.id) }], permanentConfirmed: false })
+    assert.equal(done.filter((d) => d.removed).length, 0, JSON.stringify(done))
+    const space = await invoke('lens_view', { action: 'scan', index: 0 })
+    assert.ok(space.total > 200_000_000 && space.items.some((i) => i.name === 'Videos'), JSON.stringify(space.items.map((i) => i.name)))
+    console.log(`Large, duplicate and alike files found; Space measured ${space.total} bytes.`)
+
+    // Their screens, reloaded so each scans afresh.
+    const press = (text) => run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`)
+    await run(`location.reload()`)
+    await shows('حالة جهازك')
+    await run(`document.querySelectorAll('.tab')[5].click()`)
+    for (const [n, name] of [[1, 'large'], [2, 'dupes'], [3, 'similar']]) {
+      await run(`document.querySelectorAll('.cat')[${n}].click()`)
+      await wait(8000)
+      await shot(`${name}-ar-dark`)
+    }
+    await run(`document.querySelectorAll('.tab')[6].click()`)
+    await wait(1500)
+    await press('اقترح')
+    await wait(4000)
+    await shot('organize-ar-dark')
+    await run(`document.querySelectorAll('.tab')[7].click()`)
+    await wait(1500)
+    await press('ابدأ الفحص')
+    await wait(15000)
+    await shot('space-ar-dark')
+  }
 
   const maximized = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })`)
   const press = (n) => run(`document.querySelectorAll('.win button')[${n}].click()`)

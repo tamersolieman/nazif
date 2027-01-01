@@ -8,13 +8,14 @@ pub mod tray;
 pub mod updates;
 pub mod lens;
 pub mod health;
-pub mod organize;
+pub mod organize_os;
 pub mod safe_delete;
 pub mod scan;
 pub mod system;
 pub mod walk;
 
 use crate::shared::log::csv;
+use crate::shared::organize::{self, move_rows, moves_csv, Folder, MoveRow};
 use safe_delete::{Guard, LogEntry};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -148,13 +149,6 @@ struct OrganizeState {
     session: organize::Session,
 }
 
-#[derive(serde::Serialize)]
-struct Folder {
-    name: String,
-    /// For showing only, with the home folder written as "~".
-    path: String,
-}
-
 fn journal_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("organize.jsonl"))
 }
@@ -262,42 +256,10 @@ async fn organize_undo(app: tauri::AppHandle, time: u64) -> Result<organize::Und
     .await
 }
 
-#[derive(serde::Serialize)]
-struct MoveRow {
-    time: u64,
-    folder: Folder,
-    bytes: u64,
-    /// "name → Folder/name", for showing only.
-    files: Vec<String>,
-    moved: usize,
-    can_undo: bool,
-    undone: bool,
-}
-
-fn move_rows(journal: &std::path::Path) -> Vec<MoveRow> {
-    organize::runs(journal)
-        .into_iter()
-        .take(100)
-        .map(|run| {
-            let done: Vec<_> = run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)).map(|(_, s)| s).collect();
-            let inside = |p: &std::path::Path| p.strip_prefix(&run.root).unwrap_or(p).display().to_string();
-            MoveRow {
-                time: run.time,
-                folder: shown(&run.root),
-                bytes: done.iter().map(|s| s.bytes).sum(),
-                files: done.iter().take(200).map(|s| format!("{} → {}", inside(&s.from), inside(&s.to))).collect(),
-                moved: done.len(),
-                can_undo: !run.pending().is_empty(),
-                undone: !run.restored.is_empty() && run.pending().is_empty(),
-            }
-        })
-        .collect()
-}
-
 #[tauri::command]
 async fn organize_history(app: tauri::AppHandle) -> Result<Vec<MoveRow>, String> {
     let journal = journal_path(&app)?;
-    background(move || Ok(move_rows(&journal))).await
+    background(move || Ok(move_rows(&journal, shown))).await
 }
 
 fn log_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -611,20 +573,6 @@ async fn export_log(app: tauri::AppHandle) -> Result<(), String> {
         std::process::Command::new("/usr/bin/open").arg("-R").arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string())
     })
     .await
-}
-
-/// Organize's moves, in the same columns: path is where it was.
-fn moves_csv(runs: &[organize::Run]) -> String {
-    let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
-    let mut out = String::new();
-    for run in runs {
-        for (i, step) in run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)) {
-            let outcome = if run.restored.contains(&i) { "put back from" } else { "moved to" };
-            let cell = format!("{outcome} {}", step.to.to_string_lossy());
-            out += &format!("{},{},{},move,{}\n", run.time, quote(&step.from.to_string_lossy()), step.bytes, quote(&cell));
-        }
-    }
-    out
 }
 
 #[tauri::command]

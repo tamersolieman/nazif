@@ -67,6 +67,8 @@ export type MoveRow = { time: number; folder: Folder; bytes: number; files: stri
 export const organizeCounts = async (): Promise<(number | null)[]> => (isTauri() ? invoke('organize_counts') : [30, 11, 6])
 export const organizePick = async (): Promise<Folder | null> => (isTauri() ? invoke('organize_pick') : { name: 'Old laptop backup', path: '~/Backups' })
 export const organizeScan = async (folder: string): Promise<Item[]> => (isTauri() ? invoke('organize_scan', { folder }) : (await made()).organize())
+/** Whether the folder being organized is copied to other devices. Windows only. */
+export const organizeSynced = async (): Promise<boolean> => (isTauri() ? invoke('organize_synced') : true)
 export const organizeOpen = async (id: number): Promise<Item[]> => (isTauri() ? invoke('organize_open', { id }) : (await made()).inside(id))
 export const organizeClashes = async (moves: Move[]): Promise<Clash[]> => (isTauri() ? invoke('organize_clashes', { moves }) : moves.filter((m) => m.id === 1).map((m) => ({ id: m.id, same: false })))
 export const organizeMove = async (moves: Move[]): Promise<Moved> =>

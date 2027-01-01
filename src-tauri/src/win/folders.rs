@@ -33,6 +33,14 @@ fn known(id: &GUID) -> Option<PathBuf> {
     }
 }
 
+pub fn documents() -> Option<PathBuf> {
+    known(&FOLDERID_Documents)
+}
+
+pub fn desktop() -> Option<PathBuf> {
+    known(&FOLDERID_Desktop)
+}
+
 /// `canonicalize` answers with a "\\?\C:\…" form that the shell does not take.
 pub fn plain(path: PathBuf) -> PathBuf {
     match path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {

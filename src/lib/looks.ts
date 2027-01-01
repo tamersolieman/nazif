@@ -17,5 +17,5 @@ const mac: Record<Place, string[]> = {
   home: ['~/Library', '~/Documents', '~/Downloads', '~/Movies', '~/Pictures'],
 }
 export const looksIn: Record<Place, string[]> = windows
-  ? { ...mac, junk: ['~\\AppData\\Local', '~\\AppData\\Roaming', '~\\AppData\\Local\\Temp', '~\\Downloads'], ai: ['~\\AppData\\Roaming', '~\\.claude', '~\\.cache'], trash: ['$Recycle.Bin'] }
+  ? { ...mac, junk: ['~\\AppData\\Local', '~\\AppData\\Roaming', '~\\AppData\\Local\\Temp', '~\\Downloads'], ai: ['~\\AppData\\Roaming', '~\\.claude', '~\\.cache'], trash: ['$Recycle.Bin'], home: ['~\\AppData', '~\\Documents', '~\\Downloads', '~\\Videos', '~\\Pictures'] }
   : mac

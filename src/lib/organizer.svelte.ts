@@ -1,4 +1,5 @@
-import { organizeClashes, organizeCounts, organizeMove, organizeOpen, organizePick, organizeScan, organizeUndo, type Folder, type Move, type Moved, type Undone } from './backend'
+import { organizeClashes, organizeCounts, organizeMove, organizeOpen, organizePick, organizeScan, organizeSynced, organizeUndo, type Folder, type Move, type Moved, type Undone } from './backend'
+import { windows } from './platform'
 import { prefs } from './prefs.svelte'
 import { cleanName, folderName, inOrder, suggest, type Item, type Style } from './sorting'
 
@@ -10,6 +11,8 @@ class Organize {
   private checks = 0
   stage = $state<'start' | 'scanning' | 'review' | 'working' | 'done'>('start')
   folder = $state<Which>('downloads')
+  /** Moves here also happen on the person's other devices. */
+  synced = $state(false)
   picked = $state<Folder | null>(null)
   counts = $state<(number | null)[]>([])
   style = $state<Style>('smart')
@@ -82,6 +85,7 @@ class Organize {
     this.stage = 'scanning'
     try {
       this.items = await organizeScan(this.folder)
+      this.synced = windows && (await organizeSynced())
       this.clear()
       this.view = 'list'
       this.stage = 'review'
@@ -116,7 +120,8 @@ class Organize {
   }
 
   rename(key: string, value: string) {
-    const clean = cleanName(value)
+    // Windows refuses more characters than the Mac, and a dot at the end.
+    const clean = cleanName(windows ? value.replace(/[<>"|?*]/g, '-').replace(/\.+\s*$/, '') : value)
     if (clean) this.renamed = { ...this.renamed, [key]: clean }
   }
 

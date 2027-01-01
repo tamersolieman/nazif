@@ -3,14 +3,14 @@
 
 use crate::shared::found::Found;
 use crate::shared::log::Mode;
-use crate::win::bin;
+use crate::win::{bin, files, images};
 use crate::win::folders::Folders;
 use crate::win::safe_delete::{self, attributes, Guard, Item, Outcome, Plan, RECYCLE_BIN};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub const AREAS: [&str; 4] = ["junk", "ai", "trash", "downloads"];
+pub const AREAS: [&str; 7] = ["junk", "ai", "trash", "downloads", "large", "dupes", "similar"];
 
 /// What a scan saw. Removal refers to items by `id` only.
 #[derive(Default)]
@@ -27,29 +27,63 @@ impl Scan {
 
     /// Lists what may be removed from a plan.
     fn add(&mut self, home: &Path, rule: &'static str, plan: Plan, keep_empty: bool, selected: fn(&Path, u64) -> bool) {
+        self.add_if(home, plan, keep_empty, |_, f, name| {
+            f.rule = rule;
+            f.selected = selected(name, f.days);
+        });
+    }
+
+    /// `dress` gets the item's place in the plan and the name it is listed under.
+    pub fn add_if(&mut self, home: &Path, plan: Plan, keep_empty: bool, mut dress: impl FnMut(usize, &mut Found, &Path)) {
         for (i, item) in plan.items.iter().enumerate() {
             if item.blocked.is_some() || (item.bytes == 0 && !keep_empty) {
                 continue;
             }
-            let name = item.from.as_ref().unwrap_or(&item.path);
-            let days = days_old(&item.path);
-            self.found.push(Found {
-                id: self.index.len() as u32,
-                rule,
-                name: name_of(name),
-                path: shown(home, name),
-                bytes: item.bytes,
-                files: item.files,
-                days,
-                selected: selected(name, days),
-                group: 0,
-                label: String::new(),
-                note: "",
-            });
+            let (mut found, name) = self.describe(home, item);
+            dress(i, &mut found, &name);
+            self.found.push(found);
             self.index.push((self.plans.len(), i));
         }
         self.plans.push(plan);
     }
+
+    /// Lists every item, marking those that may not be removed.
+    pub fn add_all(&mut self, home: &Path, plan: Plan, mut dress: impl FnMut(usize, &mut Found)) {
+        for (i, item) in plan.items.iter().enumerate() {
+            let (mut found, _) = self.describe(home, item);
+            if item.blocked.is_some() {
+                found.note = "protected";
+            }
+            dress(i, &mut found);
+            self.found.push(found);
+            self.index.push((self.plans.len(), i));
+        }
+        self.plans.push(plan);
+    }
+
+    fn describe(&self, home: &Path, item: &Item) -> (Found, PathBuf) {
+        let name = item.from.clone().unwrap_or_else(|| item.path.clone());
+        let found = Found {
+            id: self.index.len() as u32,
+            rule: "",
+            name: name_of(&name),
+            path: shown(home, &name),
+            bytes: item.bytes,
+            files: item.files,
+            days: days_old(&item.path),
+            selected: false,
+            group: 0,
+            // Removing it also removes it from the person's other devices.
+            label: if synced(&item.path) { "synced".into() } else { String::new() },
+            note: "",
+        };
+        (found, name)
+    }
+}
+
+/// Inside a OneDrive folder.
+pub fn synced(path: &Path) -> bool {
+    path.components().any(|c| c.as_os_str().to_string_lossy().to_lowercase().starts_with("onedrive"))
 }
 
 pub fn shown(home: &Path, path: &Path) -> String {
@@ -73,7 +107,7 @@ fn children(dir: &Path, keep: impl Fn(&str, &Path) -> bool) -> Vec<PathBuf> {
         .collect()
 }
 
-fn days_old(p: &Path) -> u64 {
+pub fn days_old(p: &Path) -> u64 {
     fs::symlink_metadata(p)
         .and_then(|m| m.modified())
         .ok()
@@ -220,6 +254,12 @@ fn recycled(f: &Folders, guard: &Guard, out: &mut Scan) {
 }
 
 pub fn scan(area: &str, folders: &Folders) -> Scan {
+    match area {
+        "large" => return files::large(folders),
+        "dupes" => return files::duplicates(folders),
+        "similar" => return images::similar(folders),
+        _ => {}
+    }
     let guard = Guard::new(folders);
     let mut out = Scan::default();
     if area == "trash" {

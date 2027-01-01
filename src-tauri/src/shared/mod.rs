@@ -3,3 +3,5 @@
 pub mod health;
 pub mod log;
 pub mod found;
+pub mod images;
+pub mod organize;
