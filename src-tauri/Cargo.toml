@@ -27,6 +27,7 @@ objc2-image-io = "0.3"
 objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSError", "NSArray", "NSDictionary", "NSValue"] }
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"
 windows-sys = { version = "0.61", features = [
     "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Registry",
     "Win32_System_Power", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell",

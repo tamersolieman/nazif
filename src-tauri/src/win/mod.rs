@@ -16,6 +16,7 @@ mod safe_delete;
 mod scan;
 mod shell;
 mod system;
+mod tray;
 mod updates;
 
 use crate::shared::log::{csv, read_log, LogEntry};
@@ -445,6 +446,11 @@ async fn empty_trash(app: tauri::AppHandle, permanent_confirmed: bool) -> Result
 }
 
 #[tauri::command]
+fn set_menu_bar(app: tauri::AppHandle, labels: Option<tray::Labels>) -> Result<(), String> {
+    tray::set(&app, labels).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn programs(app: tauri::AppHandle) -> Result<Vec<apps::Row>, String> {
     background(move || {
         let found = apps::installed();
@@ -564,8 +570,25 @@ async fn update_app(app: tauri::AppHandle, id: usize) -> Result<(), String> {
     .await
 }
 
+/// Nazif is laid out for a window of at least 1100 by 720. A smaller screen, or a large text size in
+/// Windows, gets the same layout drawn smaller instead of a window that runs off the screen.
+fn fit(window: &tauri::WebviewWindow) {
+    let Ok(Some(monitor)) = window.current_monitor() else { return };
+    let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
+    let zoom = (area.width / 1100.0).min(area.height / 720.0).clamp(0.6, 1.0);
+    if zoom < 1.0 {
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(1100.0 * zoom, 720.0 * zoom)));
+        let _ = window.set_zoom(zoom);
+    }
+    if area.width < 1200.0 || area.height < 780.0 {
+        let _ = window.maximize();
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
+        // Opening Nazif again brings the one that is running forward. Must be first.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_window(app)))
         .manage(Scans::default())
         .manage(Lens::default())
         .manage(Organize::default())
@@ -573,9 +596,23 @@ pub fn run() {
         .manage(system::Listed::default())
         .manage(privacy::Listed::default())
         .manage(updates::Listed::default())
+        .manage(tray::State::default())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                fit(&window);
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         // A folder dropped on the window can be organized; the screen gets its name, not the path.
         .on_window_event(|window, event| {
+            // With the icon by the clock on, closing the window only hides it.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<tray::State>().labels.lock().is_ok_and(|l| l.is_some()) {
+                    api.prevent_close();
+                    tray::hide_window(window.app_handle());
+                }
+            }
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 if let Some(path) = paths.first().filter(|p| p.is_dir()) {
                     let result = keep(window.app_handle(), path);
@@ -586,7 +623,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![scan_area, remove_items, reveal, protected_folders, removal_log, restore_item, export_log,
             health_check, health::open_privacy_pane, trash_info, empty_trash, lens_view, thumbnail,
             organize_counts, organize_pick, organize_scan, organize_synced, organize_open, organize_clashes, organize_move, organize_undo, organize_history,
-            programs, uninstall_program, startup_items, set_startup_item, app_permissions, run_maintenance, privacy_traces, clear_traces, check_updates, update_app])
+            set_menu_bar, programs, uninstall_program, startup_items, set_startup_item, app_permissions, run_maintenance, privacy_traces, clear_traces, check_updates, update_app])
         .run(crate::context())
         .expect("error while running Nazif");
 }

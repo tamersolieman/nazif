@@ -61,5 +61,6 @@
   "perm.unused": "Not used for 6 months",
   "service.files": "All your files",
   "privacy.feature.detail": "Camera, microphone, location and files",
-  "trace.wifi.detail": "Networks: {n}. Remove them in Windows Settings."
+  "trace.wifi.detail": "Networks: {n}. Remove them in Windows Settings.",
+  "tool.menubar": "Icon by the clock"
 }

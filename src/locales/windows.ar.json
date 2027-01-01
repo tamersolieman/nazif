@@ -61,5 +61,6 @@
   "perm.unused": "لم يُستخدم منذ 6 أشهر",
   "service.files": "كل ملفاتك",
   "privacy.feature.detail": "الكاميرا والميكروفون والموقع والملفات",
-  "trace.wifi.detail": "الشبكات: {n}. احذفها من إعدادات Windows."
+  "trace.wifi.detail": "الشبكات: {n}. احذفها من إعدادات Windows.",
+  "tool.menubar": "أيقونة بجانب الساعة"
 }

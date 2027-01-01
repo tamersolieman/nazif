@@ -2,7 +2,6 @@
   import { onMount } from 'svelte'
   import Choices from './Choices.svelte'
   import { protectedFolders } from './backend'
-  import { windows } from './platform'
   import { apply, prefs, t } from './prefs.svelte'
 
   let folders = $state<string[]>([])
@@ -16,13 +15,10 @@
   <h2>{t('settings.general')}</h2>
   <section class="panel in">
     <Choices />
-    <!-- The tray icon comes to Windows in a later step. -->
-    {#if !windows}
-      <label class="line">
-        <span><strong>{t('menubar.setting')}</strong><small>{t('menubar.note')}</small></span>
-        <input type="checkbox" role="switch" bind:checked={prefs.menubar} onchange={apply} />
-      </label>
-    {/if}
+    <label class="line">
+      <span><strong>{t('menubar.setting')}</strong><small>{t('menubar.note')}</small></span>
+      <input type="checkbox" role="switch" bind:checked={prefs.menubar} onchange={apply} />
+    </label>
   </section>
 
   <h2>{t('settings.safety')}</h2>

@@ -80,6 +80,8 @@ button.cat:hover, .cat.current, .cat[aria-pressed='true'] { background: var(--gl
 @keyframes spark { 50% { transform: scale(.55) rotate(45deg); opacity: .7; } }
 @keyframes sheen { to { transform: translateX(900px) skewX(-18deg); } }
 .paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+/* Only the decoration stops: progress and buttons still move. */
+.calm .back i, .calm .back .hills, .calm .orbwrap .halo, .calm .glow { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

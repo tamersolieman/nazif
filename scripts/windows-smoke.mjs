@@ -2,7 +2,8 @@
 // debugging port: both languages, both looks, one recycle and restore of a
 // made-up file, and the window buttons. On the build machine it also organizes and
 // undoes, finds large, duplicate and alike files, uninstalls a throwaway program,
-// switches a startup item and clears made-up browser traces.
+// switches a startup item and clears made-up browser traces. It ends with the
+// icon by the clock and what the background animation costs.
 // Screenshots go to screenshots/. Run on Windows after `npx tauri build`.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -255,6 +256,9 @@ try {
     await press('ابدأ الفحص')
     await wait(3000)
     await shot('programs-ar-dark')
+    await run(`document.querySelectorAll('.cat')[2].click()`)
+    await wait(8000)
+    await shot('updates-ar-dark')
     await open(3)
     await run(`document.querySelector('.orbwrap button').click()`)
     await wait(1500)
@@ -277,12 +281,50 @@ try {
     await shot('smart-ar-dark')
   }
 
-  const maximized = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })`)
+  // A screen smaller than the layout gets it drawn smaller, never cut off.
+  const size = await run('({ width: innerWidth, height: innerHeight, screen: screen.availWidth + "x" + screen.availHeight, scale: devicePixelRatio, threads: navigator.hardwareConcurrency })')
+  console.log('Window:', JSON.stringify(size))
+  assert.ok(size.width >= 1090 && size.height >= 710, 'the layout does not fit the window')
+
+  // What the background costs while Nazif just sits there.
+  const processor = () => Number(execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Process nazif,msedgewebview2 | Measure-Object CPU -Sum).Sum']).toString().trim())
+  await run(`document.querySelectorAll('.tab')[0].click()`)
+  for (const calm of [false, true]) {
+    await run(`document.documentElement.classList.toggle('calm', ${calm})`)
+    await wait(8000)
+    const before = processor()
+    await wait(20000)
+    console.log(`Background ${calm ? 'holding still' : 'moving'}: ${(processor() - before).toFixed(1)} processor seconds in 20.`)
+  }
+
+  // With the icon by the clock on, closing only hides; opening Nazif again brings it back.
+  const visible = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'main' })`)
   const press = (n) => run(`document.querySelectorAll('.win button')[${n}].click()`)
+  const toggle = async () => {
+    await run(`document.querySelector('.switches button:nth-child(3)').click()`)
+    await wait(1000)
+    await run(`document.querySelector('input[role=switch]').click()`)
+    await wait(3000)
+  }
+  await toggle()
+  await shot('settings-icon-ar-dark')
+  await press(2)
+  await until('the window to hide', async () => !(await visible()), 10)
+  await wait(2000)
+  assert.equal(exited, false, 'closing quit the app')
+  assert.equal(await run(`document.documentElement.classList.contains('paused')`), true)
+  spawn(join(process.env.LOCALAPPDATA, 'Nazif', 'nazif.exe'), [], { stdio: 'ignore' })
+  await until('opening Nazif again to show the window', visible, 20)
+  assert.equal(await run(`document.documentElement.classList.contains('paused')`), false)
+  console.log('Closed to the icon by the clock and came back.')
+  await toggle()
+
+  const maximized = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })`)
+  const first = await maximized()
   await press(1)
-  await until('the window to maximize', maximized, 10)
+  await until('the window to change size', async () => (await maximized()) !== first, 10)
   await press(1)
-  await until('the window to restore', async () => !(await maximized()), 10)
+  await until('the window to change back', async () => (await maximized()) === first, 10)
   // The window closes under the call, so no answer is expected.
   press(2).catch(() => {})
   await until('the app to close', async () => exited, 10)

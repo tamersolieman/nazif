@@ -67,14 +67,20 @@ fn read_battery(xml: &str) -> Battery {
     Battery { capacity, cycles: number("CycleCount").filter(|&n| n > 0).map(|n| n as u32) }
 }
 
-fn memory() -> Option<Memory> {
+/// The share in use as Windows reports it, then bytes used and installed.
+pub(crate) fn memory_in_use() -> Option<(u32, u64, u64)> {
     // SAFETY: `dwLength` is set, as the call requires; it fills the rest.
     let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
     if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
         return None;
     }
-    let pressure = match status.dwMemoryLoad {
+    Some((status.dwMemoryLoad, status.ullTotalPhys - status.ullAvailPhys, status.ullTotalPhys))
+}
+
+fn memory() -> Option<Memory> {
+    let (load, used, total) = memory_in_use()?;
+    let pressure = match load {
         0..80 => "good",
         80..90 => "look",
         _ => "act",
@@ -86,7 +92,7 @@ fn memory() -> Option<Memory> {
     let mut heaviest: Vec<_> = held.into_iter().filter(|(n, _)| n != "memory compression").collect();
     heaviest.sort_by(|a, b| b.1.cmp(&a.1));
     heaviest.truncate(3);
-    Some(Memory { pressure, used: status.ullTotalPhys - status.ullAvailPhys, total: status.ullTotalPhys, heaviest })
+    Some(Memory { pressure, used, total, heaviest })
 }
 
 /// What the drives report about themselves.

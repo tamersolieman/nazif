@@ -30,5 +30,10 @@
   .name { position: absolute; top: 18px; inset-inline-start: 22px; font-weight: 800; color: var(--tx2); }
   .num { font-size: clamp(28px, 3.1vw, 40px); font-weight: 900; line-height: 1.15; white-space: nowrap; }
   .sub { color: var(--tx2); font-size: 14px; }
-  .row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .row { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  /* A short window: smaller art, clear of the button below it. */
+  @media (max-height: 760px) {
+    .art { width: 84px; height: 84px; }
+    .name { inset-inline-end: 72px; }
+  }
 </style>
