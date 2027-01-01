@@ -249,7 +249,12 @@ pub fn restore(home: &Path, log: &Path, time: u64, path: &Path) -> io::Result<()
     if let Some(parent) = entry.path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::rename(&trashed, &entry.path)?;
+    // Never over something that appeared since the look above.
+    match crate::mac::organize_os::rename_new(&trashed, &entry.path) {
+        // Some outside drives cannot promise that; the look above has to do.
+        Err(e) if e.raw_os_error() == Some(libc::ENOTSUP) => fs::rename(&trashed, &entry.path)?,
+        done => done?,
+    }
     append(log, &LogEntry { outcome: "restored".into(), files: Vec::new(), trashed: Some(trashed), ..entry })
 }
 

@@ -106,7 +106,10 @@ pub fn command(line: &str) -> Option<(PathBuf, String)> {
     let bare = program.to_ascii_lowercase();
     if bare == "msiexec" || bare == "msiexec.exe" || bare.ends_with(r"\msiexec.exe") {
         // "/I" opens the installer's repair screen; "/X" is the removal.
-        let args = if args.len() > 2 && args[..2].eq_ignore_ascii_case("/i") { format!("/X{}", &args[2..]) } else { args };
+        let args = match args.get(..2) {
+            Some(flag) if args.len() > 2 && flag.eq_ignore_ascii_case("/i") => format!("/X{}", &args[2..]),
+            _ => args,
+        };
         return Some((run::system32("msiexec.exe"), args));
     }
     let program = PathBuf::from(program);
@@ -235,6 +238,8 @@ mod tests {
         assert_eq!(split(r"C:\A B\un.exe /x /y"), Some((r"C:\A B\un.exe".into(), "/x /y".into())));
         let msi = split("MsiExec.exe /I{1234}").unwrap();
         assert!(msi.0.to_lowercase().ends_with(r"system32\msiexec.exe") && msi.1 == "/X{1234}");
+        // A flag that is not plain letters is passed on as it is.
+        assert_eq!(split("msiexec.exe /é").unwrap().1, "/é");
         for bad in ["un.exe /x", "rundll32 thing", ""] {
             assert!(command(bad).is_none(), "{bad}");
         }

@@ -2,6 +2,12 @@
 
 What changed in each version of Nazif. The app shows the same notes under "What's new".
 
+## 0.5.0 (2027-01-01)
+
+- Nazif now runs on Windows too, as a test version, with the same look in Arabic and English
+- In a short window the pictures on the cards no longer cover their buttons
+- Putting something back from the Trash never replaces a file that appeared there meanwhile
+
 ## 0.4.0 (2027-01-01)
 
 - Home now shows your Mac's health: storage, backup, battery, memory, disk and time since restart, with one plain verdict and what to do next

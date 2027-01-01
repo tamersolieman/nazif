@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2027-01-01",
+    "en": [
+      "Nazif now runs on Windows too, as a test version, with the same look in Arabic and English",
+      "In a short window the pictures on the cards no longer cover their buttons",
+      "Putting something back from the Trash never replaces a file that appeared there meanwhile"
+    ],
+    "ar": [
+      "صار نظيف يعمل على ويندوز أيضاً، كنسخة تجريبية، بالمظهر نفسه بالعربية والإنجليزية",
+      "في النافذة القصيرة لم تعد صور البطاقات تغطي أزرارها",
+      "إرجاع عنصر من سلة المهملات لا يستبدل أبداً ملفاً ظهر في مكانه"
+    ]
+  },
+  {
     "version": "0.4.0",
     "date": "2027-01-01",
     "en": [
