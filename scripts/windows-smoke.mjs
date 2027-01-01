@@ -104,7 +104,7 @@ try {
   // The screens after a scan, and the history of what just happened.
   await run(`document.querySelectorAll('.tab')[1].click()`)
   await wait(1500)
-  await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'فحص').click()`)
+  await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'ابدأ الفحص').click()`)
   await wait(10000)
   await shot('cleanup-found-ar-dark')
   await run(`document.querySelectorAll('.tab')[9].click()`)
