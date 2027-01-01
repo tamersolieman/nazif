@@ -92,6 +92,23 @@ try {
   assert.equal(existsSync(made), true)
   // Scans only look; these must answer on a real Windows.
   for (const area of ['junk', 'ai', 'trash']) console.log(`${area}: ${(await invoke('scan_area', { area })).length} items`)
+  // Emptying deletes for good, so only on the throwaway build machine.
+  if (process.env.CI) {
+    const again = (await invoke('scan_area', { area: 'downloads' })).find((f) => f.name === 'nazif-smoke.bin')
+    await invoke('remove_items', { picks: [{ area: 'downloads', ids: [again.id] }], permanentConfirmed: false })
+    assert.ok((await invoke('trash_info')).items >= 1)
+    const [freed, left] = await invoke('empty_trash', { permanentConfirmed: true })
+    assert.ok(freed >= 4096 && left === 0, `freed ${freed}, left ${left}`)
+    assert.equal((await invoke('trash_info')).items, 0)
+  }
+  // The screens after a scan, and the history of what just happened.
+  await run(`document.querySelectorAll('.tab')[1].click()`)
+  await wait(1500)
+  await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'فحص').click()`)
+  await wait(10000)
+  await shot('cleanup-found-ar-dark')
+  await run(`document.querySelectorAll('.tab')[9].click()`)
+  await shot('history-ar-dark')
   assert.ok((await invoke('protected_folders')).includes('~\\Documents'))
 
   const maximized = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })`)
