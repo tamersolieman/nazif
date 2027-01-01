@@ -12,11 +12,14 @@ const setup = readdirSync(built).find((f) => f.endsWith('-setup.exe'))
 assert.ok(setup, 'no installer was built')
 execFileSync(join(built, setup), ['/S'], { stdio: 'inherit' })
 
+// The registry setting WebView2 reads; the environment variable alone did not open the port.
+const port = '--remote-debugging-port=9222'
+execFileSync('reg', ['add', 'HKCU\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', 'nazif.exe', '/t', 'REG_SZ', '/d', port, '/f'], { stdio: 'inherit' })
 const app = spawn(join(process.env.LOCALAPPDATA, 'Nazif', 'nazif.exe'), [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' },
+  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: port },
 })
 let exited = false
-app.on('exit', () => (exited = true))
+app.on('exit', (code) => { exited = true; console.log(`nazif.exe ended with code ${code}`) })
 
 async function until(what, check, seconds = 60) {
   for (let i = 0; i < seconds * 4; i++) {
@@ -79,6 +82,11 @@ try {
   press(2).catch(() => {})
   await until('the app to close', async () => exited, 10)
   console.log('Nazif installed, opened in English and Arabic, and closed.')
+} catch (error) {
+  // What was running, and with which settings, to explain the failure.
+  console.log(`nazif.exe still running: ${!exited}`)
+  console.log(execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='nazif.exe' or Name='msedgewebview2.exe'\" | ForEach-Object { $_.Name + ' ' + $_.CommandLine }"]).toString())
+  throw error
 } finally {
   if (!exited) app.kill()
 }
