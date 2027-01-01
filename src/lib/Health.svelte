@@ -110,14 +110,11 @@
   {/if}
 
   <p class="foot in" style="--i:8">{t('health.note')}</p>
-  <!-- Smart Care is not on Windows yet, so neither is its button. -->
-  {#if !windows}
     <div class="foot end in" style="--i:8">
-      {#if access}<p>{t('health.scan.note')}</p>
+      {#if access || windows}<p>{t('health.scan.note')}</p>
       {:else}<p role="status">{t('home.access.off')}</p><button class="pill" onclick={onaccess}>{t('home.access.fix')}</button>{/if}
     </div>
     <div class="orbit"><Orb label={t('home.scan')} disabled={cleanup.stage === 'scanning' || cleanup.stage === 'working'} onclick={() => smart.scan()} /></div>
-  {/if}
 </div>
 
 {#snippet vitals(h: NonNullable<typeof reading.data>)}

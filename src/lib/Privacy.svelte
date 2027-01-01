@@ -6,12 +6,14 @@
   import Scanner from './Scanner.svelte'
   import Traces from './Traces.svelte'
   import { appPermissions, openPane, type Permission } from './backend'
+  import { windows } from './platform'
   import { t, type Key } from './prefs.svelte'
 
   let { started = $bindable(), tab = $bindable() }: { started: boolean; tab: 'permissions' | 'items' } = $props()
   let list = $state<Permission[] | null>(null)
   let failed = $state(false)
-  const hidden = ['camera', 'microphone', 'location', 'folders']
+  // Windows lists these itself, so each Settings page is just a shortcut there.
+  const hidden = windows ? ['camera', 'microphone', 'location', 'files'] : ['camera', 'microphone', 'location', 'folders']
 
   async function load() {
     failed = false

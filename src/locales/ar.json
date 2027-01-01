@@ -550,5 +550,17 @@
   "soon.lead": "يصل هذا القسم في مرحلة لاحقة.",
   "window.minimize": "تصغير",
   "window.maximize": "تكبير أو استعادة",
-  "window.close": "إغلاق"
+  "window.close": "إغلاق",
+  "programs.ask.detail": "يشغّل هذا أداة الإزالة الخاصة بالبرنامج. لا يمكن التراجع عنه، وقد تسألك أسئلة أخرى.",
+  "programs.running": "بانتظار أداة إزالة {name}",
+  "programs.gone": "أُزيل {name}.",
+  "programs.listed": "ما زال {name} في القائمة. إن كانت أداة الإزالة مفتوحة فأكملها ثم أعد الفحص.",
+  "programs.cancelled": "بقي {name} كما هو.",
+  "programs.failed": "تعذر تشغيل أداة إزالة {name}.",
+  "programs.leftovers": "ابحث عن المخلفات",
+  "programs.search": "ابحث في البرامج",
+  "task.files": "فحص ملفات Windows",
+  "task.files.detail": "يكتشف ملفات النظام التالفة ويصلحها. يستغرق وقتاً.",
+  "task.optimize": "تحسين القرص",
+  "task.optimize.detail": "يرتب Windows القرص أو ينظفه حسب نوعه"
 }

@@ -8,7 +8,9 @@
   import Review from './Review.svelte'
   import Scanner from './Scanner.svelte'
   import SelectAll from './SelectAll.svelte'
+  import Programs, { programs } from './Programs.svelte'
   import Updates from './Updates.svelte'
+  import { windows } from './platform'
   import { updates } from './checker.svelte'
   import { fill, isolate, leftovers, size, total, uninstaller } from './scan.svelte'
   import { t, type Key } from './prefs.svelte'
@@ -18,9 +20,15 @@
   let asking = $state(false)
   let picked = $state(0)
   const session = $derived(tab === 'uninstaller' ? uninstaller : leftovers)
-  const started = $derived(tab === 'updates' || uninstaller.stage !== 'idle' || leftovers.stage !== 'idle')
+  // Windows lists programs and runs their own uninstallers instead of moving files.
+  const native = $derived(windows && tab === 'uninstaller')
+  const started = $derived(tab === 'updates' || uninstaller.stage !== 'idle' || leftovers.stage !== 'idle' || programs.list !== null || programs.busy)
   const busy = $derived(session.stage === 'scanning' || session.stage === 'working')
-  $effect(() => { const s = tab === 'uninstaller' ? uninstaller : leftovers; if (tab !== 'updates' && started && s.stage === 'idle' && !s.failed) s.scan() })
+  $effect(() => {
+    const s = tab === 'uninstaller' ? uninstaller : leftovers
+    if (native) { if (started && !programs.list) programs.load() }
+    else if (tab !== 'updates' && started && s.stage === 'idle' && !s.failed) s.scan()
+  })
 
   const apps = $derived(uninstaller.items.filter((i) => i.rule === 'app'))
   const current = $derived(apps.find((a) => a.group === picked) ?? apps[0])
@@ -38,7 +46,7 @@
       { icon: 'cleanup', title: t('apps.leftovers'), text: t('apps.leftovers.detail') },
       { icon: 'home', title: t('apps.updates'), text: t('apps.updates.detail') },
     ]}
-    action={{ label: t('scan.start'), onclick: () => session.scan() }} />
+    action={{ label: t('scan.start'), onclick: () => (native ? programs.load() : session.scan()) }} />
 {:else}
   <Review>
     {#snippet side()}
@@ -48,7 +56,9 @@
     {/snippet}
     <header>
       <div><h1>{t(`apps.${tab}`)}</h1><p>{tab !== 'updates' && session.failed ? t('scan.failed') : tab !== 'updates' && session.blocked ? t('uninstall.running') : t(tab === 'uninstaller' ? 'uninstall.lead' : tab === 'leftovers' ? 'leftovers.lead' : 'updates.lead')}</p></div>
-      {#if tab === 'updates'}
+      {#if native}
+        <button class="pill" disabled={programs.busy} onclick={() => programs.load()}>{t('scan.again')}</button>
+      {:else if tab === 'updates'}
         <button class="pill" disabled={updates.busy} onclick={() => updates.check()}>{t('scan.again')}</button>
       {:else}
         {#if session.stage === 'done'}<button class="pill" onclick={onlog}>{t('done.log')}</button>{/if}
@@ -57,6 +67,8 @@
     </header>
     {#if tab === 'updates'}
       <Updates />
+    {:else if native}
+      <Programs onleftovers={() => (tab = 'leftovers')} />
     {:else if busy}
       <div class="scroll busy"><Scanner small kind="apps" title={t(session.stage === 'scanning' ? 'scan.doing' : 'working')} cleaning={session.stage === 'working'} /></div>
     {:else if session.stage === 'done'}
@@ -110,8 +122,8 @@
         {/each}
       </div>
     {/if}
-    {#if tab === 'updates'}
-      <!-- Updating is done row by row. -->
+    {#if tab === 'updates' || native}
+      <!-- Updating and uninstalling are done row by row. -->
     {:else if tab === 'uninstaller'}
       <Footer summary={current && session.stage === 'review' ? `${isolate(current.label)} · ${isolate(size(total(chosen)))}` : ''} note={t('uninstall.note')} action={t('uninstall.action')}
         disabled={session.stage !== 'review' || !chosen.length} onclick={() => (asking = true)} />

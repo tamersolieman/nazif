@@ -1,7 +1,8 @@
 // Installs the built Windows app, opens it and drives it through WebView2's
 // debugging port: both languages, both looks, one recycle and restore of a
 // made-up file, and the window buttons. On the build machine it also organizes and
-// undoes, and finds large, duplicate and alike files, all made up.
+// undoes, finds large, duplicate and alike files, uninstalls a throwaway program,
+// switches a startup item and clears made-up browser traces.
 // Screenshots go to screenshots/. Run on Windows after `npx tauri build`.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -68,7 +69,7 @@ try {
     assert.equal(await run(`document.querySelectorAll('.win button').length`), 3)
     await shot(`home-${lang}-${look}`)
     // The health checks come from the Windows side of the app, not from the page.
-    assert.ok(await run(`window.__TAURI_INTERNALS__.invoke('health_check').then((h) => h.disk === null && h.storage.total > 0 && h.uptime_days !== null)`))
+    assert.ok(await run(`window.__TAURI_INTERNALS__.invoke('health_check').then((h) => h.storage.total > 0 && h.uptime_days !== null && h.memory.total > 0)`))
     for (const [tab, name] of [[1, 'cleanup'], [-1, 'settings']]) {
       await run(tab < 0 ? `document.querySelector('.switches button:nth-child(3)').click()` : `document.querySelectorAll('.tab')[${tab}].click()`)
       if (name === 'cleanup') await wait(6000)
@@ -188,6 +189,92 @@ try {
     await press('ابدأ الفحص')
     await wait(15000)
     await shot('space-ar-dark')
+  }
+
+  // Phase 3 changes the registry and deletes for good, so only on the throwaway build machine.
+  if (process.env.CI) {
+    const local = process.env.LOCALAPPDATA
+    const reg = (...args) => execFileSync('reg', args).toString()
+    const current = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion'
+
+    // A throwaway program whose uninstaller only removes its own entry.
+    const entry = `${current}\\Uninstall\\SmokeThrowaway`
+    reg('add', entry, '/v', 'DisplayName', '/d', 'Smoke Throwaway', '/f')
+    reg('add', entry, '/v', 'UninstallString', '/d', `"${process.env.SystemRoot}\\System32\\reg.exe" delete "${entry}" /f`, '/f')
+    mkdirSync(join(local, 'SmokeThrowaway'), { recursive: true })
+    writeFileSync(join(local, 'SmokeThrowaway', 'data.bin'), Buffer.alloc(4096, 1))
+    const program = (await invoke('programs')).find((p) => p.name === 'Smoke Throwaway')
+    assert.ok(program, 'the throwaway program was not listed')
+    await assert.rejects(invoke('uninstall_program', { id: program.id, permanentConfirmed: false }))
+    assert.equal(await invoke('uninstall_program', { id: program.id, permanentConfirmed: true }), 'gone')
+    const left = (await invoke('scan_area', { area: 'leftovers' })).find((f) => f.name === 'SmokeThrowaway')
+    assert.ok(left && !left.selected, 'its folder was not offered, unticked')
+    const [moved] = await invoke('remove_items', { picks: [{ area: 'leftovers', ids: [left.id] }], permanentConfirmed: false })
+    assert.equal(moved.removed, true)
+    console.log('Uninstalled a throwaway program and recycled what it left.')
+
+    // A startup item is switched off and on again; its entry stays.
+    reg('add', `${current}\\Run`, '/v', 'SmokeStartup', '/d', 'C:\\nowhere\\smoke.exe', '/f')
+    const item = async () => (await invoke('startup_items')).background.find((b) => b.label === 'SmokeStartup')
+    const approved = () => reg('query', `${current}\\Explorer\\StartupApproved\\Run`, '/v', 'SmokeStartup')
+    let one = await item()
+    assert.deepEqual([one.on, one.leftover], [true, true])
+    await invoke('set_startup_item', { id: one.id, on: false })
+    assert.match(approved(), /REG_BINARY\s+03000000/)
+    one = await item()
+    assert.equal(one.on, false)
+    await invoke('set_startup_item', { id: one.id, on: true })
+    assert.match(approved(), /REG_BINARY\s+020000000000000000000000/)
+    assert.match(reg('query', `${current}\\Run`, '/v', 'SmokeStartup'), /smoke\.exe/)
+    reg('delete', `${current}\\Run`, '/v', 'SmokeStartup', '/f')
+    console.log('Switched a startup item off and on.')
+
+    // Made-up traces of a browser this machine does not have. Bookmarks stay.
+    const profile = join('AppData', 'Local', 'BraveSoftware', 'Brave-Browser', 'User Data', 'Default')
+    const put = (name) => { const p = join(process.env.USERPROFILE, profile, name); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, Buffer.alloc(4096, 1)); return p }
+    const history = put('History')
+    const bookmarks = put('Bookmarks')
+    const { traces } = await invoke('privacy_traces')
+    const trace = traces.find((t) => t.source === 'Brave' && t.kind === 'history')
+    assert.ok(trace && !trace.open, JSON.stringify(traces))
+    await assert.rejects(invoke('clear_traces', { ids: [trace.id], permanentConfirmed: false }))
+    assert.equal(await invoke('clear_traces', { ids: [trace.id], permanentConfirmed: true }), 1)
+    assert.ok(!existsSync(history) && existsSync(bookmarks))
+    console.log('Cleared a made-up browsing history and kept the bookmarks.')
+
+    await invoke('app_permissions')
+    assert.equal(await invoke('run_maintenance', { task: 'dns' }), 'done')
+    console.log('Updates:', await invoke('check_updates').then((u) => JSON.stringify({ winget: u.brew, found: u.found.length }), (e) => `not checked: ${e}`))
+    console.log('Health:', await invoke('health_check').then((h) => JSON.stringify({ model: h.model, battery: h.battery, disk: h.disk, backup: h.backup, memory: h.memory.pressure })))
+
+    const press = (text) => run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`)
+    const open = async (tab) => { await run(`document.querySelectorAll('.tab')[${tab}].click()`); await wait(1500) }
+    await run(`location.reload()`)
+    await shows('حالة جهازك')
+    await open(4)
+    await press('ابدأ الفحص')
+    await wait(3000)
+    await shot('programs-ar-dark')
+    await open(3)
+    await run(`document.querySelector('.orbwrap button').click()`)
+    await wait(1500)
+    await shot('tasks-ar-dark')
+    await run(`document.querySelectorAll('.cat')[1].click()`)
+    await wait(3000)
+    await shot('startup-ar-dark')
+    await open(2)
+    await press('ابدأ الفحص')
+    await wait(4000)
+    await shot('permissions-ar-dark')
+    await run(`document.querySelectorAll('.cat')[1].click()`)
+    await wait(5000)
+    await shot('traces-ar-dark')
+    await open(8)
+    await shot('tools-ar-dark')
+    await open(0)
+    await run(`document.querySelector('.orbit button').click()`)
+    await until('Smart Care to finish', () => run(`document.querySelector('.bento') !== null`), 240)
+    await shot('smart-ar-dark')
   }
 
   const maximized = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })`)

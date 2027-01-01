@@ -5,10 +5,12 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
   import type { Kind } from './art'
+  import { windows } from './platform'
   import { t, type Key } from './prefs.svelte'
   let { onopen }: { onopen: (tool: Tool) => void } = $props()
   let query = $state('')
-  const tools: Tool[] = ['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar']
+  // Time Machine is the Mac's, and the icon by the clock is not built for Windows yet.
+  const tools: Tool[] = (['ai', 'leftovers', 'duplicates', 'permissions', 'snapshots', 'screen', 'updates', 'menubar'] as const).filter((id) => !windows || (id !== 'snapshots' && id !== 'menubar'))
   const icons: Record<Tool, Kind> = { ai: 'cleanup', leftovers: 'apps', duplicates: 'files', permissions: 'privacy', snapshots: 'history', screen: 'home', updates: 'performance', menubar: 'tools' }
   const shown = $derived(tools.filter((id) => (t(`tool.${id}` as Key) + t(`tool.${id}.detail` as Key)).toLowerCase().includes(query.trim().toLowerCase())))
 </script>

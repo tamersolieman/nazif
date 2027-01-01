@@ -57,6 +57,7 @@ export const system = {
     { id: 3, source: 'recent', kind: 'items', bytes: 2.4e5, open: false },
   ] }),
   thumbnail: (id: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="220" height="150"><rect width="220" height="150" fill="${id < 3 ? '#7fbfe0' : '#cfe6f5'}"/><circle cx="160" cy="40" r="16" fill="#d99a3e"/><path d="M0 150L70 70L120 120L160 90L220 150Z" fill="#235a7d"/></svg>`)}`,
+  programs: () => [{ id: 0, name: 'Photo Studio', publisher: 'Example Ltd', version: '4.2', bytes: 1.4e9 }],
   updates: () => ({ brew: true, store: 6, found: [
     { id: 0, name: 'visual-studio-code', from: '1.95', to: '1.97', by: 'brew' as const },
     { id: 1, name: 'Rectangle', from: '0.82', to: '0.85', by: 'feed' as const },

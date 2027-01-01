@@ -52,6 +52,26 @@ pub enum Policy {
     Rule,
     /// Files and folders the person picked: single files in personal folders are allowed.
     Personal,
+    /// Browsing traces from a fixed list, removed for good after confirmation.
+    Privacy,
+}
+
+/// Is this, under the home folder, one of the browsing traces? Lower-case in.
+fn is_trace(rest: &Path) -> bool {
+    let parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    match parts.as_slice() {
+        ["appdata", "local", "google", "chrome", "user data", _, tail @ ..]
+        | ["appdata", "local", "microsoft", "edge", "user data", _, tail @ ..]
+        | ["appdata", "local", "bravesoftware", "brave-browser", "user data", _, tail @ ..] => matches!(
+            tail,
+            ["history" | "history-journal" | "cookies" | "cookies-journal" | "cache"] | ["network", "cookies" | "cookies-journal"]
+        ),
+        ["appdata", "roaming", "mozilla", "firefox", "profiles", _, "cookies.sqlite" | "cookies.sqlite-wal" | "cookies.sqlite-shm"] => true,
+        ["appdata", "local", "mozilla", "firefox", "profiles", _, "cache2"] => true,
+        ["appdata", "roaming", "microsoft", "windows", "recent", name] => name.ends_with(".lnk"),
+        _ => false,
+    }
 }
 
 /// A file OneDrive or another service keeps online: reading it would download it.
@@ -113,7 +133,11 @@ impl Guard {
         let in_bin = self.bins.iter().any(|b| k.parent() == Some(b.as_path()));
         let in_any_bin = k.components().any(|c| c.as_os_str() == "$recycle.bin");
         let own_file = policy == Policy::Personal && meta.is_file() && self.personal.iter().any(|p| k.starts_with(p));
-        let sealed = !own_file && self.sealed.iter().any(|s| k.starts_with(s));
+        let trace = policy == Policy::Privacy && k.strip_prefix(&self.home).is_ok_and(is_trace);
+        if policy == Policy::Privacy && !trace {
+            return Err(Blocked::Protected);
+        }
+        let sealed = !own_file && !trace && self.sealed.iter().any(|s| k.starts_with(s));
         // Also covers any folder that contains a protected one.
         let holds_protected = self.sealed.iter().chain(&self.kept).chain(&self.bins).any(|s| s.starts_with(&k));
         let other_user = self.home.parent().is_some_and(|users| users.parent().is_some() && k.starts_with(users) && !k.starts_with(&self.home));
@@ -282,7 +306,8 @@ pub fn remove(guard: &Guard, plan: &Plan, index: usize, mode: Mode, log: &Path, 
         Err(b) => return Outcome::Refused(b),
     };
     let in_bin = guard.bins.iter().any(|b| key(&real).parent() == Some(b.as_path()));
-    if (mode == Mode::Permanent) != in_bin {
+    // For good: what is already in the bin, and browsing traces.
+    if (mode == Mode::Permanent) != (in_bin || plan.policy == Policy::Privacy) {
         return Outcome::Refused(Blocked::Protected);
     }
     match fs::symlink_metadata(&real) {
@@ -306,7 +331,7 @@ pub fn remove(guard: &Guard, plan: &Plan, index: usize, mode: Mode, log: &Path, 
         Mode::Trash => (to.recycle)(&real),
         Mode::Permanent => delete_forever(&real).map(|()| None),
     };
-    if result.is_ok() && mode == Mode::Permanent {
+    if result.is_ok() && in_bin {
         // The note about the item goes with it.
         if let Some(info) = bin::info_of(&real) {
             let _ = fs::remove_file(info);

@@ -31,9 +31,6 @@
   import WindowButtons from './lib/WindowButtons.svelte'
   import { windows } from './lib/platform'
 
-  /** The sections built for Windows so far. */
-  const onWindows: Page[] = ['home', 'cleanup', 'files', 'organize', 'space', 'history', 'settings']
-
   let step = $state<'welcome' | 'permission' | 'app'>(prefs.onboarded ? 'app' : 'welcome')
   let page = $state<Page>('home')
   let access = $state(false)
@@ -96,11 +93,11 @@
       access = await hasFullDiskAccess()
       if (access && step === 'permission') finish()
     }
-    // Windows has no Full Disk Access to wait for.
-    if (windows) return
-    check()
     const stop = isTauri() ? listen('smart', () => { if (step === 'app') { wiping = false; page = 'home'; smart.scan() } }) : null
     const dropped = isTauri() ? listen<Dropped>('organize-drop', ({ payload }) => { if (step === 'app' && page === 'organize') organize.drop(payload) }) : null
+    // Windows has no Full Disk Access to wait for.
+    if (windows) return () => { stop?.then((off) => off()); dropped?.then((off) => off()) }
+    check()
     // Only poll while waiting for the permission; otherwise a focus check is enough.
     const timer = setInterval(() => { if (step === 'permission') check() }, 2000)
     window.addEventListener('focus', check)
@@ -129,8 +126,6 @@
           </ol>
         {/snippet}
       </Hero>
-    {:else if windows && !onWindows.includes(page)}
-      <Hero kind={sky} title={t('soon.title')} lead={t('soon.lead')} />
     {:else if page === 'home'}
       <Home {access} onaccess={() => (step = 'permission')} oncleanup={() => { focus = 'junk'; page = 'cleanup' }}
         onspace={() => (page = 'space')} onfiles={() => { filesTab = 'large'; page = 'files' }} onlog={showLog}

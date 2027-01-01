@@ -44,10 +44,15 @@ export const deleteSnapshots = async (dates: string[]) => (isTauri() ? invoke<nu
 export const runMaintenance = async (task: string): Promise<TaskResult> => (isTauri() ? invoke<TaskResult>('run_maintenance', { task }) : 'done')
 
 export type Trace = { id: number; source: string; kind: string; bytes: number; open: boolean }
-export type Update = { id: number; name: string; from: string; to: string; by: 'brew' | 'feed' }
+export type Update = { id: number; name: string; from: string; to: string; by: 'brew' | 'feed' | 'winget' }
 export type Updates = { found: Update[]; brew: boolean; store: number }
 export const privacyTraces = async (): Promise<{ traces: Trace[]; wifi: number }> => (isTauri() ? invoke('privacy_traces') : (await made()).traces())
 export const clearTraces = async (ids: number[]) => (isTauri() ? invoke<number>('clear_traces', { ids, permanentConfirmed: true }) : ids.length)
+export type Program = { id: number; name: string; publisher: string; version: string; bytes: number }
+export type Uninstalled = 'gone' | 'listed' | 'cancelled'
+export const installedPrograms = async (): Promise<Program[]> => (isTauri() ? invoke<Program[]>('programs') : (await made()).programs())
+/** Call only after the person has confirmed: it cannot be undone. */
+export const uninstallProgram = async (id: number): Promise<Uninstalled> => (isTauri() ? invoke<Uninstalled>('uninstall_program', { id, permanentConfirmed: true }) : 'gone')
 export const thumbnail = async (id: number) => (isTauri() ? invoke<string>('thumbnail', { id }) : (await made()).thumbnail(id))
 export const checkUpdates = async (): Promise<Updates> => (isTauri() ? invoke<Updates>('check_updates') : (await made()).updates())
 export const updateApp = async (id: number) => { if (isTauri()) await invoke('update_app', { id }) }

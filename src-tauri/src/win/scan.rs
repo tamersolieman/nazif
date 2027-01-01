@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub const AREAS: [&str; 7] = ["junk", "ai", "trash", "downloads", "large", "dupes", "similar"];
+pub const AREAS: [&str; 8] = ["junk", "ai", "trash", "downloads", "large", "dupes", "similar", "leftovers"];
 
 /// What a scan saw. Removal refers to items by `id` only.
 #[derive(Default)]

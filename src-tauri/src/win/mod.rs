@@ -1,6 +1,6 @@
-//! The app on Windows: safe removal, Cleanup, Files, Space, Organize, History and
-//! the first health checks. The other sections are not built yet.
+//! The app on Windows.
 
+mod apps;
 mod bin;
 mod disk;
 mod files;
@@ -9,9 +9,14 @@ mod health;
 mod images;
 mod lens;
 pub mod organize_os;
+mod privacy;
+mod reg;
+mod run;
 mod safe_delete;
 mod scan;
 mod shell;
+mod system;
+mod updates;
 
 use crate::shared::log::{csv, read_log, LogEntry};
 use crate::shared::organize::{self, move_rows, moves_csv, Folder, MoveRow};
@@ -47,7 +52,13 @@ async fn scan_area(app: tauri::AppHandle, area: String) -> Result<Vec<serde_json
         return Err("unknown area".into());
     }
     background(move || {
-        let result = scan::scan(&area, &Folders::this_pc()?);
+        let folders = Folders::this_pc()?;
+        let result = if area == "leftovers" {
+            let removed = app.state::<apps::Listed>().removed.lock().map_err(|e| e.to_string())?.clone();
+            apps::leftovers(&folders, &apps::installed(), &removed)
+        } else {
+            scan::scan(&area, &folders)
+        };
         let found = result.found.iter().filter_map(|f| serde_json::to_value(f).ok()).collect();
         app.state::<Scans>().0.lock().map_err(|e| e.to_string())?.insert(area, result);
         Ok(found)
@@ -433,11 +444,135 @@ async fn empty_trash(app: tauri::AppHandle, permanent_confirmed: bool) -> Result
     background(move || Ok(scan::empty_trash(&Folders::this_pc()?, &log))).await
 }
 
+#[tauri::command]
+async fn programs(app: tauri::AppHandle) -> Result<Vec<apps::Row>, String> {
+    background(move || {
+        let found = apps::installed();
+        let rows = apps::rows(&found);
+        *app.state::<apps::Listed>().programs.lock().map_err(|e| e.to_string())? = found;
+        Ok(rows)
+    })
+    .await
+}
+
+/// Runs the program's own uninstaller. Call only after the person has confirmed.
+#[tauri::command]
+async fn uninstall_program(app: tauri::AppHandle, id: usize, permanent_confirmed: bool) -> Result<apps::Uninstalled, String> {
+    if !permanent_confirmed {
+        return Err("uninstalling needs confirmation".into());
+    }
+    let log = log_path(&app)?;
+    background(move || {
+        let state = app.state::<apps::Listed>();
+        let program = state.programs.lock().map_err(|e| e.to_string())?.get(id).cloned().ok_or("unknown program")?;
+        let done = apps::uninstall(&program, &log)?;
+        if matches!(done, apps::Uninstalled::Gone) {
+            state.removed.lock().map_err(|e| e.to_string())?.push(program.name);
+        }
+        Ok(done)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn startup_items(app: tauri::AppHandle) -> Result<system::Startup, String> {
+    background(move || {
+        let (startup, agents) = system::startup();
+        *app.state::<system::Listed>().0.lock().map_err(|e| e.to_string())? = agents;
+        Ok(startup)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_startup_item(app: tauri::AppHandle, id: usize, on: bool) -> Result<(), String> {
+    background(move || {
+        let agent = app.state::<system::Listed>().0.lock().map_err(|e| e.to_string())?.get(id).cloned();
+        system::set_agent(&agent.ok_or("unknown item")?, on)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn app_permissions() -> Result<Vec<system::Permission>, String> {
+    background(|| Ok(system::permissions())).await
+}
+
+#[tauri::command]
+async fn run_maintenance(task: String) -> Result<&'static str, String> {
+    background(move || system::maintain(&task)).await
+}
+
+#[derive(serde::Serialize)]
+struct Privacy {
+    traces: Vec<privacy::Trace>,
+    wifi: usize,
+}
+
+#[tauri::command]
+async fn privacy_traces(app: tauri::AppHandle) -> Result<Privacy, String> {
+    background(move || {
+        let (traces, groups) = privacy::scan(&Folders::this_pc()?);
+        *app.state::<privacy::Listed>().0.lock().map_err(|e| e.to_string())? = groups;
+        Ok(Privacy { traces, wifi: privacy::wifi_networks() })
+    })
+    .await
+}
+
+/// For good. Returns how many of the chosen entries were cleared completely.
+#[tauri::command]
+async fn clear_traces(app: tauri::AppHandle, ids: Vec<usize>, permanent_confirmed: bool) -> Result<usize, String> {
+    if !permanent_confirmed {
+        return Err("permanent removal needs confirmation".into());
+    }
+    let log = log_path(&app)?;
+    background(move || {
+        let guard = Guard::new(&Folders::this_pc()?);
+        let groups = std::mem::take(&mut *app.state::<privacy::Listed>().0.lock().map_err(|e| e.to_string())?);
+        let mut cleared = 0;
+        for (id, group) in groups.iter().enumerate() {
+            if !ids.contains(&id) || group.process.is_some_and(privacy::running) {
+                continue;
+            }
+            let mut whole = true;
+            for i in 0..group.plan.items.len() {
+                whole &= safe_delete::remove(&guard, &group.plan, i, crate::shared::log::Mode::Permanent, &log, &RECYCLE_BIN) == Outcome::Removed;
+            }
+            cleared += usize::from(whole);
+        }
+        Ok(cleared)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn check_updates(app: tauri::AppHandle) -> Result<updates::Updates, String> {
+    background(move || {
+        let (found, ids) = updates::check()?;
+        *app.state::<updates::Listed>().0.lock().map_err(|e| e.to_string())? = ids;
+        Ok(found)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn update_app(app: tauri::AppHandle, id: usize) -> Result<(), String> {
+    background(move || {
+        let wanted = app.state::<updates::Listed>().0.lock().map_err(|e| e.to_string())?.get(id).cloned();
+        updates::update(&wanted.ok_or("unknown program")?)
+    })
+    .await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(Scans::default())
         .manage(Lens::default())
         .manage(Organize::default())
+        .manage(apps::Listed::default())
+        .manage(system::Listed::default())
+        .manage(privacy::Listed::default())
+        .manage(updates::Listed::default())
         .plugin(tauri_plugin_dialog::init())
         // A folder dropped on the window can be organized; the screen gets its name, not the path.
         .on_window_event(|window, event| {
@@ -450,7 +585,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![scan_area, remove_items, reveal, protected_folders, removal_log, restore_item, export_log,
             health_check, health::open_privacy_pane, trash_info, empty_trash, lens_view, thumbnail,
-            organize_counts, organize_pick, organize_scan, organize_synced, organize_open, organize_clashes, organize_move, organize_undo, organize_history])
+            organize_counts, organize_pick, organize_scan, organize_synced, organize_open, organize_clashes, organize_move, organize_undo, organize_history,
+            programs, uninstall_program, startup_items, set_startup_item, app_permissions, run_maintenance, privacy_traces, clear_traces, check_updates, update_app])
         .run(crate::context())
         .expect("error while running Nazif");
 }

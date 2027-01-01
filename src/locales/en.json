@@ -550,5 +550,17 @@
   "soon.lead": "This part is coming in a later step.",
   "window.minimize": "Minimize",
   "window.maximize": "Maximize or restore",
-  "window.close": "Close"
+  "window.close": "Close",
+  "programs.ask.detail": "This runs the program’s own uninstaller. It cannot be undone, and it may ask you more questions.",
+  "programs.running": "Waiting for the uninstaller of {name}",
+  "programs.gone": "{name} was uninstalled.",
+  "programs.listed": "{name} is still listed. If its uninstaller is still open, finish it and scan again.",
+  "programs.cancelled": "{name} was left as it is.",
+  "programs.failed": "The uninstaller of {name} could not be started.",
+  "programs.leftovers": "Look for leftovers",
+  "programs.search": "Search programs",
+  "task.files": "Check Windows’ own files",
+  "task.files.detail": "Finds and repairs damaged system files. Takes a while.",
+  "task.optimize": "Optimize the drive",
+  "task.optimize.detail": "Windows tidies or trims the drive, as its type needs"
 }

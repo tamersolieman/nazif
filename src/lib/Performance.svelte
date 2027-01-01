@@ -4,13 +4,17 @@
   import Icon from './Icon.svelte'
   import Review from './Review.svelte'
   import Scanner from './Scanner.svelte'
+  import { windows } from './platform'
   import { openPane, runMaintenance, setStartupItem, startupItems, type Startup, type TaskResult } from './backend'
   import { t } from './prefs.svelte'
 
   type Tab = 'tasks' | 'startup'
   let { tab = $bindable(), started = $bindable() }: { tab: Tab; started: boolean } = $props()
-  const tasks = ['dns', 'spotlight', 'memory', 'disk'] as const
-  let states = $state<Partial<Record<(typeof tasks)[number], TaskResult | 'running'>>>({})
+  type Task = 'dns' | 'spotlight' | 'memory' | 'disk' | 'files' | 'optimize'
+  const tasks: Task[] = windows ? ['dns', 'disk', 'files', 'optimize'] : ['dns', 'spotlight', 'memory', 'disk']
+  // The ones that need an administrator.
+  const admin = (task: Task) => (windows ? task !== 'dns' : task !== 'disk')
+  let states = $state<Partial<Record<Task, TaskResult | 'running'>>>({})
   let data = $state<Startup | null>(null)
   let failed = $state(false)
   let busy = $state(false)
@@ -19,7 +23,7 @@
   async function load() { data = await startupItems().catch(() => null) }
   onMount(load)
 
-  async function run(task: (typeof tasks)[number]) {
+  async function run(task: Task) {
     states[task] = 'running'
     states[task] = await runMaintenance(task).catch(() => 'failed' as const)
   }
@@ -55,7 +59,7 @@
         {#each tasks as task}
           <div class="item">
             <span class="grow"><strong>{t(`task.${task}`)}</strong><small>{t(`task.${task}.detail`)}</small></span>
-            {#if task !== 'disk'}<span class="chip">{t('task.admin')}</span>{/if}
+            {#if admin(task)}<span class="chip">{t('task.admin')}</span>{/if}
             {#if states[task]}<span role="status" class={['chip', { ok: states[task] === 'done' }]}>{t(`task.${states[task]}`)}</span>{/if}
             <button class="pill" disabled={running} onclick={() => run(task)}>{t('task.run')}</button>
           </div>
@@ -64,6 +68,7 @@
         <div class="busy"><Scanner small kind="performance" title={t('scan.doing')} /></div>
       {:else}
         {#if failed}<p class="note" role="alert">{t('startup.failed')}</p>{/if}
+        {#if !windows}
         <h2>{t('startup.login')}</h2>
         {#each data.login ?? [] as item}
           <div class="item">
@@ -73,6 +78,7 @@
         {:else}
           <p class="note">{t(data.login ? 'startup.login.none' : 'startup.login.failed')}</p>
         {/each}
+        {/if}
         <h2>{t('startup.background')}</h2>
         {#each data.background as item (item.folder + item.label)}
           <div class="item">

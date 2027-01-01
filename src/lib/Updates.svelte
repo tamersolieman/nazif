@@ -26,13 +26,13 @@
     {#each updates.data.found as item (item.id)}
       <div class="item">
         <span class="grow"><strong><bdi>{item.name}</bdi></strong><small dir="ltr">{item.from} → {item.to}</small></span>
-        <span class="chip">{item.by === 'brew' ? 'Homebrew' : t('updates.feed')}</span>
+        <span class="chip">{item.by === 'brew' ? 'Homebrew' : item.by === 'winget' ? 'winget' : t('updates.feed')}</span>
         {#if updates.states[item.id] === 'done'}
           <span class="chip ok" role="status">{t('updates.updated')}</span>
         {:else}
           {#if updates.states[item.id] === 'failed'}<small role="alert">{t('updates.failed')}</small>{/if}
-          <button class="pill" disabled={running} onclick={() => (item.by === 'brew' ? (asking = item) : update(item))}>
-            {t(updates.states[item.id] === 'running' ? 'task.running' : item.by === 'brew' ? 'updates.brew' : 'updates.open')}
+          <button class="pill" disabled={running} onclick={() => (item.by === 'feed' ? update(item) : (asking = item))}>
+            {t(updates.states[item.id] === 'running' ? 'task.running' : item.by === 'feed' ? 'updates.open' : 'updates.brew')}
           </button>
         {/if}
       </div>
