@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import type { Item } from './sorting'
 
-export type LogEntry = { time: number; path: string; bytes: number; mode: 'trash' | 'permanent'; outcome: 'started' | 'removed' | 'failed' | 'restored'; files: string[]; trashed?: string }
+export type LogEntry = { time: number; path: string; bytes: number; mode: 'trash' | 'permanent'; outcome: 'started' | 'removed' | 'failed' | 'restored' | 'emptied'; files: string[]; trashed?: string }
 export type Found = { id: number; rule: string; name: string; path: string; bytes: number; files: number; days: number; selected: boolean; group: number; label: string; note: string }
 export type LensView = { crumbs: string[]; total: number; disk: [number, number]; items: Found[] }
 export type Done = { area: string; id: number; removed: boolean; running: boolean }
@@ -55,3 +56,22 @@ export const exportLog = async () => { if (isTauri()) await invoke('export_log')
 /** A newer version of Nazif, if the release file names one. Failing to check is not an error. */
 export const appUpdate = async (): Promise<string | null> => (isTauri() ? invoke<string | null>('app_update').catch(() => null) : null)
 export const openAppUpdate = async () => { if (isTauri()) await invoke('open_app_update') }
+
+export type Folder = { name: string; path: string }
+export type Move = { id: number; folder: string; leave: boolean }
+export type Clash = { id: number; same: boolean }
+export type Moved = { time: number; moved: number; folders: number; stayed: number; failed: string[] }
+export type Undone = { restored: number; skipped: string[] }
+export type MoveRow = { time: number; folder: Folder; bytes: number; files: string[]; moved: number; can_undo: boolean; undone: boolean }
+export const organizeCounts = async (): Promise<(number | null)[]> => (isTauri() ? invoke('organize_counts') : [30, 11, 6])
+export const organizePick = async (): Promise<Folder | null> => (isTauri() ? invoke('organize_pick') : { name: 'Old laptop backup', path: '~/Backups' })
+export const organizeScan = async (folder: string): Promise<Item[]> => (isTauri() ? invoke('organize_scan', { folder }) : (await made()).organize())
+export const organizeOpen = async (id: number): Promise<Item[]> => (isTauri() ? invoke('organize_open', { id }) : (await made()).inside(id))
+export const organizeClashes = async (moves: Move[]): Promise<Clash[]> => (isTauri() ? invoke('organize_clashes', { moves }) : moves.filter((m) => m.id === 1).map((m) => ({ id: m.id, same: false })))
+export const organizeMove = async (moves: Move[]): Promise<Moved> =>
+  isTauri() ? invoke('organize_move', { moves }) : { time: Date.now(), moved: moves.length, folders: new Set(moves.map((m) => m.folder)).size, stayed: 5, failed: [] }
+export const organizeUndo = async (time: number): Promise<Undone> => (isTauri() ? invoke('organize_undo', { time }) : { restored: 3, skipped: [] })
+export const organizeHistory = async (): Promise<MoveRow[]> => (isTauri() ? invoke('organize_history') : import.meta.env.DEV ? (await import('./sample')).moves() : [])
+export const trashInfo = async (): Promise<{ items: number; bytes: number }> => (isTauri() ? invoke('trash_info') : import.meta.env.DEV ? { items: 14, bytes: 6.3e9 } : { items: 0, bytes: 0 })
+/** Call only after the person has confirmed. Returns the bytes freed and how many items stayed. */
+export const emptyTrash = async (): Promise<[number, number]> => (isTauri() ? invoke('empty_trash', { permanentConfirmed: true }) : [6.3e9, 0])

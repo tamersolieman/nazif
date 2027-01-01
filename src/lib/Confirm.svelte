@@ -23,5 +23,5 @@
   h3 { margin: 0 0 10px; font-size: 22px; font-weight: 900; }
   p { color: var(--tx2); margin-bottom: 6px; overflow-wrap: anywhere; }
   div { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
-  .pill.danger { background: #b52a68; border-color: #b52a68; color: #fff; }
+  .pill.danger { background: #c94f44; border-color: #c94f44; color: #fff; }
 </style>

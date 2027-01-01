@@ -9,6 +9,8 @@
   import Cleanup from './lib/Cleanup.svelte'
   import Apps from './lib/Apps.svelte'
   import Files from './lib/Files.svelte'
+  import Organize from './lib/Organize.svelte'
+  import { organize, type Dropped } from './lib/organizer.svelte'
   import Space from './lib/Space.svelte'
   import Tools, { type Tool } from './lib/Tools.svelte'
   import Home from './lib/Home.svelte'
@@ -46,8 +48,9 @@
     ...(cleanup.stage === 'scanning' ? { cleanup: ((cleanup.step + 0.5) / junkAreas.length) * 100 } : cleanup.stage === 'working' ? { cleanup: 75 } : {}),
     ...(uninstaller.stage === 'scanning' || leftovers.stage === 'scanning' ? { apps: 50 } : {}),
     ...(space.busy ? { space: 50 } : {}),
+    ...(organize.stage === 'scanning' || organize.stage === 'working' ? { organize: 50 } : {}),
   })
-  const badges = $derived<Page[]>(cleanup.stage === 'review' ? ['cleanup'] : [])
+  const badges = $derived<Page[]>([...(cleanup.stage === 'review' ? ['cleanup' as const] : []), ...(organize.stage === 'review' ? ['organize' as const] : [])])
   function openTool(tool: Tool) {
     if (tool === 'snapshots') { snapshotsOpen = true; return }
     if (tool === 'permissions') { privacyTab = 'permissions'; privacyStarted = true; page = 'privacy'; return }
@@ -90,10 +93,11 @@
     }
     check()
     const stop = isTauri() ? listen('smart', () => { if (step === 'app') { wiping = false; page = 'home'; smart.scan() } }) : null
+    const dropped = isTauri() ? listen<Dropped>('organize-drop', ({ payload }) => { if (step === 'app' && page === 'organize') organize.drop(payload) }) : null
     // Only poll while waiting for the permission; otherwise a focus check is enough.
     const timer = setInterval(() => { if (step === 'permission') check() }, 2000)
     window.addEventListener('focus', check)
-    return () => { clearInterval(timer); window.removeEventListener('focus', check); stop?.then((off) => off()) }
+    return () => { clearInterval(timer); window.removeEventListener('focus', check); stop?.then((off) => off()); dropped?.then((off) => off()) }
   })
 </script>
 
@@ -133,6 +137,8 @@
       <Files bind:tab={filesTab} onlog={showLog} />
     {:else if page === 'apps'}
       <Apps bind:tab={appsTab} onlog={showLog} />
+    {:else if page === 'organize'}
+      <Organize onlog={showLog} />
     {:else if page === 'space'}
       <Space onlog={showLog} />
     {:else if page === 'tools'}

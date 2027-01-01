@@ -99,6 +99,27 @@ pub fn mode(area: &str) -> Mode {
     if area == "trash" { Mode::Permanent } else { Mode::Trash }
 }
 
+/// Deletes everything in the Trash for good, with the same checks and log as any
+/// removal. Returns the bytes freed and how many items stayed. The caller must
+/// have the person's confirmation.
+pub fn empty_trash(home: &Path, temp: &Path, log: &Path) -> (u64, usize) {
+    let found = scan("trash", home, temp);
+    let guard = crate::safe_delete::Guard::new(home);
+    let (mut freed, mut left) = (0, 0);
+    for item in &found.found {
+        let removed = found.locate(item.id).is_some_and(|(plan, i)| {
+            let done = crate::safe_delete::remove(&guard, plan, &[i], Mode::Permanent, log, &crate::safe_delete::move_to_trash);
+            done.first().is_some_and(|(_, o)| *o == crate::safe_delete::Outcome::Removed)
+        });
+        if removed {
+            freed += item.bytes;
+        } else {
+            left += 1;
+        }
+    }
+    (freed, left)
+}
+
 pub fn name_of(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -317,5 +338,17 @@ pub mod tests {
         let done = safe_delete::remove(&Guard::new(&f.0), plan, &[i], mode("trash"), &f.0.join("log"), &none);
         assert_eq!(done[0].1, safe_delete::Outcome::Removed);
         assert!(!f.0.join(".Trash/old.mov").exists() && f.0.join(".Trash").exists());
+    }
+
+    #[test]
+    fn emptying_takes_the_trash_and_nothing_else() {
+        let f = Fake::new("empty");
+        f.file(".Trash/old.mov", 1);
+        f.file(".Trash/folder/a.txt", 1);
+        f.file("Documents/keep.txt", 1);
+        let (freed, left) = empty_trash(&f.0, &f.0.join("tmp"), &f.0.join("log"));
+        assert!(freed >= 8192 && left == 0);
+        assert!(f.0.join(".Trash").exists() && std::fs::read_dir(f.0.join(".Trash")).unwrap().next().is_none());
+        assert!(f.0.join("Documents/keep.txt").exists());
     }
 }

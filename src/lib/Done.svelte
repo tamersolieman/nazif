@@ -1,5 +1,6 @@
 <script lang="ts">
   import Celebrate from './Celebrate.svelte'
+  import EmptyTrash from './EmptyTrash.svelte'
   import { fill, size, type Session } from './scan.svelte'
   import { t } from './prefs.svelte'
   let { session }: { session: Session } = $props()
@@ -10,7 +11,7 @@
   ].join(' '))
 </script>
 
-<div class="scroll done"><Celebrate title={t('done.title')} {lead} /></div>
+<div class="scroll done"><Celebrate title={t('done.title')} {lead}><EmptyTrash /></Celebrate></div>
 
 <style>
   .done { position: relative; }

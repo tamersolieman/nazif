@@ -1,6 +1,7 @@
 <script lang="ts">
   import Card from './Card.svelte'
   import Celebrate from './Celebrate.svelte'
+  import EmptyTrash from './EmptyTrash.svelte'
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
   import Footer from './Footer.svelte'
@@ -56,6 +57,7 @@
       </div>
     {/if}
     <div class="buttons">
+      <EmptyTrash />
       <button class="btn solid" onclick={() => cleanup.reset()}>{t('done.close')}</button>
       <button class="btn" onclick={onlog}>{t('done.log')}</button>
     </div>

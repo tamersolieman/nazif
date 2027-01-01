@@ -5,6 +5,7 @@ pub mod privacy;
 pub mod tray;
 pub mod updates;
 pub mod lens;
+pub mod organize;
 pub mod safe_delete;
 pub mod scan;
 pub mod system;
@@ -128,6 +129,169 @@ fn reveal(app: tauri::AppHandle, area: String, id: u32) -> Result<(), String> {
     let scans = scans.0.lock().map_err(|e| e.to_string())?;
     let Some((plan, i)) = scans.get(&area).and_then(|s| s.locate(id)) else { return Ok(()) };
     std::process::Command::new("/usr/bin/open").arg("-R").arg(&plan.items[i].path).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The folder being organized. The screen names entries by id, never by path.
+#[derive(Default)]
+struct Organize(Mutex<OrganizeState>);
+
+#[derive(Default)]
+struct OrganizeState {
+    /// Chosen in the folder window or dropped on Nazif's window.
+    picked: Option<std::path::PathBuf>,
+    session: organize::Session,
+}
+
+#[derive(serde::Serialize)]
+struct Folder {
+    name: String,
+    /// For showing only, with the home folder written as "~".
+    path: String,
+}
+
+fn journal_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("organize.jsonl"))
+}
+
+fn shown(path: &std::path::Path) -> Folder {
+    let tilde = home().ok().and_then(|h| path.strip_prefix(h).ok().map(|rest| format!("~/{}", rest.display())));
+    Folder { name: scan::name_of(path), path: tilde.unwrap_or_else(|| path.display().to_string()) }
+}
+
+const STANDARD: [&str; 3] = ["Downloads", "Documents", "Desktop"];
+
+/// How many things are in Downloads, Documents and Desktop.
+#[tauri::command]
+async fn organize_counts() -> Result<Vec<Option<usize>>, String> {
+    let home = home()?;
+    background(move || {
+        Ok(STANDARD.iter().map(|f| std::fs::read_dir(home.join(f)).ok().map(|d| d.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).count())).collect())
+    })
+    .await
+}
+
+/// Keeps a folder the person chose, if it may be organized. The error is a reason word.
+fn keep(app: &tauri::AppHandle, path: &std::path::Path) -> Result<Folder, String> {
+    let real = organize::allowed_root(&home()?, path)?;
+    let folder = shown(&real);
+    app.state::<Organize>().0.lock().map_err(|e| e.to_string())?.picked = Some(real);
+    Ok(folder)
+}
+
+#[tauri::command]
+async fn organize_pick(app: tauri::AppHandle) -> Result<Option<Folder>, String> {
+    background(move || {
+        use tauri_plugin_dialog::DialogExt as _;
+        let Some(chosen) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+        keep(&app, &chosen.into_path().map_err(|e| e.to_string())?).map(Some)
+    })
+    .await
+}
+
+/// `folder` is "downloads", "documents", "desktop" or "picked".
+#[tauri::command]
+async fn organize_scan(app: tauri::AppHandle, folder: String) -> Result<Vec<organize::Entry>, String> {
+    let home = home()?;
+    let journal = journal_path(&app)?;
+    background(move || {
+        let state = app.state::<Organize>();
+        let mut state = state.0.lock().map_err(|e| e.to_string())?;
+        let chosen = match STANDARD.iter().find(|f| f.eq_ignore_ascii_case(&folder)) {
+            Some(name) => home.join(name),
+            None => state.picked.clone().ok_or("missing")?,
+        };
+        let root = organize::allowed_root(&home, &chosen)?;
+        let open = organize::open_files(&root);
+        state.session = organize::Session::scan(root, &open, &journal);
+        Ok(state.session.entries.clone())
+    })
+    .await
+}
+
+/// "Sort what is inside": returns the subfolder's own children.
+#[tauri::command]
+async fn organize_open(app: tauri::AppHandle, id: u32) -> Result<Vec<organize::Entry>, String> {
+    let journal = journal_path(&app)?;
+    background(move || {
+        let state = app.state::<Organize>();
+        let mut state = state.0.lock().map_err(|e| e.to_string())?;
+        let open = organize::open_files(&state.session.root);
+        Ok(state.session.open_folder(id, &open, &journal))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn organize_clashes(app: tauri::AppHandle, moves: Vec<organize::Move>) -> Result<Vec<organize::Clash>, String> {
+    background(move || {
+        let state = app.state::<Organize>();
+        let state = state.0.lock().map_err(|e| e.to_string())?;
+        Ok(organize::clashes(&state.session, &moves))
+    })
+    .await
+}
+
+/// Call only after the person has approved the list.
+#[tauri::command]
+async fn organize_move(app: tauri::AppHandle, moves: Vec<organize::Move>) -> Result<organize::Moved, String> {
+    let journal = journal_path(&app)?;
+    background(move || {
+        let state = app.state::<Organize>();
+        let mut state = state.0.lock().map_err(|e| e.to_string())?;
+        let open = organize::open_files(&state.session.root);
+        organize::apply(&mut state.session, &moves, &open, &journal).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn organize_undo(app: tauri::AppHandle, time: u64) -> Result<organize::Undone, String> {
+    let journal = journal_path(&app)?;
+    background(move || {
+        // One change to the folder at a time.
+        let state = app.state::<Organize>();
+        let _state = state.0.lock().map_err(|e| e.to_string())?;
+        organize::undo(&journal, time).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+struct MoveRow {
+    time: u64,
+    folder: Folder,
+    bytes: u64,
+    /// "name → Folder/name", for showing only.
+    files: Vec<String>,
+    moved: usize,
+    can_undo: bool,
+    undone: bool,
+}
+
+fn move_rows(journal: &std::path::Path) -> Vec<MoveRow> {
+    organize::runs(journal)
+        .into_iter()
+        .take(100)
+        .map(|run| {
+            let done: Vec<_> = run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)).map(|(_, s)| s).collect();
+            let inside = |p: &std::path::Path| p.strip_prefix(&run.root).unwrap_or(p).display().to_string();
+            MoveRow {
+                time: run.time,
+                folder: shown(&run.root),
+                bytes: done.iter().map(|s| s.bytes).sum(),
+                files: done.iter().take(200).map(|s| format!("{} → {}", inside(&s.from), inside(&s.to))).collect(),
+                moved: done.len(),
+                can_undo: !run.pending().is_empty(),
+                undone: !run.restored.is_empty() && run.pending().is_empty(),
+            }
+        })
+        .collect()
+}
+
+#[tauri::command]
+async fn organize_history(app: tauri::AppHandle) -> Result<Vec<MoveRow>, String> {
+    let journal = journal_path(&app)?;
+    background(move || Ok(move_rows(&journal))).await
 }
 
 fn log_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -428,11 +592,12 @@ async fn restore_item(app: tauri::AppHandle, time: u64, path: std::path::PathBuf
 async fn export_log(app: tauri::AppHandle) -> Result<(), String> {
     let home = home()?;
     let log = log_path(&app)?;
+    let journal = journal_path(&app)?;
     background(move || {
         let rows = safe_delete::read_log(&log, usize::MAX).map_err(|e| e.to_string())?;
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let file = home.join(format!("Downloads/nazif-removal-log-{stamp}.csv"));
-        std::fs::write(&file, csv(&rows)).map_err(|e| e.to_string())?;
+        std::fs::write(&file, csv(&rows) + &moves_csv(&organize::runs(&journal))).map_err(|e| e.to_string())?;
         std::process::Command::new("/usr/bin/open").arg("-R").arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string())
     })
     .await
@@ -448,9 +613,57 @@ fn csv(rows: &[safe_delete::LogEntry]) -> String {
     out
 }
 
+/// Organize's moves, in the same columns: path is where it was.
+fn moves_csv(runs: &[organize::Run]) -> String {
+    let quote = |s: &std::path::Path| format!("\"{}\"", s.to_string_lossy().replace('"', "\"\""));
+    let mut out = String::new();
+    for run in runs {
+        for (i, step) in run.steps.iter().enumerate().filter(|(i, _)| !run.failed.contains(i)) {
+            let outcome = if run.restored.contains(&i) { "put back from" } else { "moved to" };
+            out += &format!("{},{},{},move,{outcome} {}\n", run.time, quote(&step.from), step.bytes, quote(&step.to));
+        }
+    }
+    out
+}
+
 #[tauri::command]
 fn removal_log(app: tauri::AppHandle) -> Result<Vec<LogEntry>, String> {
-    safe_delete::read_log(&log_path(&app)?, 500).map_err(|e| e.to_string())
+    let mut rows = safe_delete::read_log(&log_path(&app)?, 500).map_err(|e| e.to_string())?;
+    for row in &mut rows {
+        // Gone from the Trash: it can no longer be put back.
+        let gone = |p: &std::path::PathBuf| std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        if row.outcome == "removed" && row.trashed.as_ref().is_some_and(gone) {
+            row.outcome = "emptied".into();
+        }
+    }
+    Ok(rows)
+}
+
+#[derive(serde::Serialize)]
+struct Trash {
+    items: usize,
+    bytes: u64,
+}
+
+#[tauri::command]
+async fn trash_info() -> Result<Trash, String> {
+    let home = home()?;
+    background(move || {
+        let found = scan::scan("trash", &home, &std::env::temp_dir()).found;
+        Ok(Trash { items: found.len(), bytes: found.iter().map(|f| f.bytes).sum() })
+    })
+    .await
+}
+
+/// Permanent. Returns the bytes freed and how many items stayed.
+#[tauri::command]
+async fn empty_trash(app: tauri::AppHandle, permanent_confirmed: bool) -> Result<(u64, usize), String> {
+    if !permanent_confirmed {
+        return Err("permanent removal needs confirmation".into());
+    }
+    let home = home()?;
+    let log = log_path(&app)?;
+    background(move || Ok(scan::empty_trash(&home, &std::env::temp_dir(), &log))).await
 }
 
 pub fn run() {
@@ -462,8 +675,17 @@ pub fn run() {
         .manage(updates::Listed::default())
         .manage(tray::State::default())
         .manage(Release::default())
+        .manage(Organize::default())
+        .plugin(tauri_plugin_dialog::init())
         // With the menu bar item on, closing the window only hides it.
         .on_window_event(|window, event| {
+            // A folder dropped on the window can be organized; the screen gets its name, not the path.
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if let Some(path) = paths.first().filter(|p| p.is_dir()) {
+                    let result = keep(window.app_handle(), path);
+                    let _ = tauri::Emitter::emit(window, "organize-drop", result.map_or_else(|why| serde_json::json!({ "error": why }), |f| serde_json::json!({ "folder": f })));
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<tray::State>().labels.lock().is_ok_and(|l| l.is_some()) {
                     api.prevent_close();
@@ -474,7 +696,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![has_full_disk_access, open_full_disk_access_settings, protected_folders, scan_area, remove_items, lens_view, reveal, removal_log,
             startup_items, set_startup_item, app_permissions, open_privacy_pane, snapshots, delete_snapshots, run_maintenance,
             privacy_traces, clear_traces, thumbnail, check_updates, update_app, set_menu_bar, restore_item, export_log,
-            app_update, open_app_update])
+            app_update, open_app_update,
+            trash_info, empty_trash,
+            organize_counts, organize_pick, organize_scan, organize_open, organize_clashes, organize_move, organize_undo, organize_history])
         .build(tauri::generate_context!())
         .expect("error while running Nazif")
         .run(|app, event| {

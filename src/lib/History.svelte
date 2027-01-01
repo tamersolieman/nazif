@@ -1,28 +1,38 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
+  import EmptyTrash from './EmptyTrash.svelte'
   import type { Kind } from './art'
-  import { exportLog, removalLog, restoreItem, type LogEntry } from './backend'
+  import { exportLog, organizeHistory, organizeUndo, removalLog, restoreItem, type LogEntry, type MoveRow } from './backend'
   import { burst } from './fx'
   import { prefs, t } from './prefs.svelte'
   import { fill, size } from './scan.svelte'
   import { count } from './count'
 
-  type Group = 'trash' | 'removed' | 'restored' | 'failed'
-  const groups: Group[] = ['trash', 'removed', 'restored', 'failed']
-  const label: Record<Group, 'log.trash' | 'log.permanent' | 'log.restored' | 'log.failed'> = { trash: 'log.trash', removed: 'log.permanent', restored: 'log.restored', failed: 'log.failed' }
-  const colour: Record<Group, string> = { trash: '#5fb8ff', removed: '#c9a6ff', restored: '#62d99a', failed: '#ff7b72' }
+  type Group = 'trash' | 'removed' | 'restored' | 'failed' | 'moved'
+  // A move made by Organize sits in the same list; it never counts as space cleared.
+  type Entry = LogEntry & { move?: MoveRow }
+  const groups: Group[] = ['trash', 'removed', 'restored', 'moved', 'failed']
+  const label: Record<Group, 'log.trash' | 'log.permanent' | 'log.restored' | 'log.failed' | 'history.moved'> = { trash: 'log.trash', removed: 'log.permanent', restored: 'log.restored', failed: 'log.failed', moved: 'history.moved' }
+  const colour: Record<Group, string> = { trash: '#5fb8ff', removed: '#c9a6ff', restored: '#62d99a', failed: '#ff7b72', moved: '#c9a58c' }
 
-  let log = $state<LogEntry[] | null>(null)
+  let log = $state<Entry[] | null>(null)
+  let skipped = $state('')
   let filter = $state<Group | 'all'>('all')
   let query = $state('')
   let failed = $state(false)
   let toast = $state(false)
-  onMount(async () => { log = await removalLog().catch(() => []) })
+  async function load() {
+    const [removals, moves] = await Promise.all([removalLog().catch(() => []), organizeHistory().catch(() => [])])
+    const rows = moves.map((move): Entry => ({ time: move.time, path: move.folder.path, bytes: move.bytes, mode: 'trash', outcome: 'removed', files: move.files, move }))
+    log = [...removals, ...rows].sort((a, b) => b.time - a.time)
+  }
+  onMount(load)
 
   // "started" without an ending means the removal was interrupted.
-  const kind = (e: LogEntry): Group => (e.outcome === 'removed' ? (e.mode === 'trash' ? 'trash' : 'removed') : e.outcome === 'restored' ? 'restored' : 'failed')
-  const outcome = (e: LogEntry) => t(e.outcome === 'started' ? 'log.started' : label[kind(e)])
+  const kind = (e: Entry): Group => (e.move ? 'moved' : e.outcome === 'emptied' ? 'removed' : e.outcome === 'removed' ? (e.mode === 'trash' ? 'trash' : 'removed') : e.outcome === 'restored' ? 'restored' : 'failed')
+  const outcome = (e: Entry) => t(e.move?.undone ? 'history.undone' : e.outcome === 'emptied' ? 'history.emptied' : e.outcome === 'started' ? 'log.started' : label[kind(e)])
+  const cleared = (e: Entry) => !e.move && (e.outcome === 'removed' || e.outcome === 'emptied')
   const name = (path: string) => path.split('/').filter(Boolean).pop() ?? path
   const icon = (path: string): Kind =>
     path.endsWith('.app') || path.includes('/Application Support/') || path.includes('/Containers/') ? 'apps'
@@ -40,19 +50,19 @@
   const clock = (time: number) => new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
   const days = $derived.by(() => {
-    const list: { title: string; bytes: number; entries: LogEntry[] }[] = []
+    const list: { title: string; bytes: number; entries: Entry[] }[] = []
     for (const e of shown) {
       const title = day(e.time)
       if (list.at(-1)?.title !== title) list.push({ title, bytes: 0, entries: [] })
       const last = list.at(-1)!
       last.entries.push(e)
-      if (e.outcome === 'removed') last.bytes += e.bytes
+      if (cleared(e)) last.bytes += e.bytes
     }
     return list
   })
   const week = $derived([6, 5, 4, 3, 2, 1, 0].map((d) => ({
     letter: new Date(Date.now() - d * 864e5).toLocaleDateString(locale, { weekday: 'narrow' }),
-    bytes: (log ?? []).filter((e) => e.outcome === 'removed' && ago(e.time) === d).reduce((n, e) => n + e.bytes, 0),
+    bytes: (log ?? []).filter((e) => cleared(e) && ago(e.time) === d).reduce((n, e) => n + e.bytes, 0),
   })))
   const most = $derived(Math.max(...week.map((w) => w.bytes), 1))
 
@@ -65,7 +75,20 @@
       toast = true
       setTimeout(() => (toast = false), 2200)
     } catch { failed = true }
-    log = await removalLog()
+    await load()
+  }
+
+  async function undo(time: number, event: MouseEvent) {
+    const r = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    failed = false
+    skipped = ''
+    try {
+      const done = await organizeUndo(time)
+      if (done.restored) burst(r.left + r.width / 2, r.top + r.height / 2, 40)
+      skipped = done.skipped.join(', ')
+      if (done.restored) { toast = true; setTimeout(() => (toast = false), 2200) }
+    } catch { failed = true }
+    await load()
   }
 </script>
 
@@ -76,6 +99,7 @@
     {#each week as w, i}<div><i style="--i:{i};height:{Math.max(3, (w.bytes / most) * 100)}px"></i>{w.letter}</div>{/each}
   </div>
   <p class="hint">{t('history.note')}</p>
+  <EmptyTrash onemptied={load} />
   <button class="pill" disabled={!log?.length} onclick={exportLog}>{t('history.export')}</button>
 </section>
 
@@ -87,19 +111,21 @@
     <input type="search" bind:value={query} placeholder={t('history.search')} aria-label={t('history.search')} />
   </div>
   {#if failed}<p role="alert">{t('log.restore.failed')}</p>{/if}
+  {#if skipped}<p role="alert">{fill('organize.skipped', { names: skipped })}</p>{/if}
   <div class="scroll">
     {#each days as d (d.title)}
       <div class="day"><span>{d.title}</span><bdi dir="ltr">{size(d.bytes)}</bdi></div>
       {#each d.entries as entry, n}
         <details class="entry in" style="--i:{Math.min(n, 8)}">
           <summary>
-            <Icon kind={icon(entry.path)} />
-            <span class="grow"><b><bdi>{name(entry.path)}</bdi></b><small dir="ltr">{entry.path}</small></span>
+            <Icon kind={entry.move ? 'organize' : icon(entry.path)} />
+            <span class="grow"><b><bdi>{entry.move ? fill('history.organized', { folder: entry.move.folder.name }) : name(entry.path)}</bdi></b><small dir="ltr">{entry.path}</small></span>
             <small class="time" dir="ltr">{clock(entry.time)}</small>
             <span class="tag" style="--dot:{colour[kind(entry)]}">{outcome(entry)}</span>
             <bdi class="amt" dir="ltr">{size(entry.bytes)}</bdi>
             <span class="act">
-              {#if entry.outcome === 'removed' && entry.trashed}<button class="pill" onclick={(e) => { e.preventDefault(); restore(entry, e) }}>{t('log.restore')}</button>{/if}
+              {#if entry.move?.can_undo}<button class="pill" onclick={(e) => { e.preventDefault(); undo(entry.time, e) }}>{t('history.undo')}</button>
+              {:else if entry.outcome === 'removed' && entry.trashed}<button class="pill" onclick={(e) => { e.preventDefault(); restore(entry, e) }}>{t('log.restore')}</button>{/if}
             </span>
           </summary>
           <div class="files" dir="ltr">

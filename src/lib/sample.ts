@@ -1,5 +1,9 @@
 // Made-up results for looking at the screens in a browser. Not part of the app.
-import type { Found } from './backend'
+import type { Found, MoveRow } from './backend'
+import type { Item, Kind } from './sorting'
+
+const entry = (id: number, name: string, kind: Kind, mb: number, month: number, stay: string | null = null, parent: string | null = null): Item =>
+  ({ id, name, kind, folder: kind === 'folder', bytes: mb * 1e6, added: new Date(2026, month - 1, 5).getTime(), stay, parent })
 
 const item = (id: number, rule: string, name: string, path: string, gb: number, selected: boolean, days = 40, group = 0, note = '', label = ''): Found => ({ id, rule, name, path, bytes: gb * 1e9, files: 12, days, selected, group, note, label })
 
@@ -24,6 +28,15 @@ export const lens = (action: string, index: number) => {
 }
 
 export const system = {
+  organize: () => [
+    entry(0, 'invoice-RTG-2041.pdf', 'doc', 0.3, 11), entry(1, 'invoice-March.pdf', 'doc', 0.2, 3), entry(2, 'فاتورة-الإنترنت.pdf', 'doc', 0.1, 12),
+    entry(3, 'mrn-ep24-intro.wav', 'audio', 84, 10), entry(4, 'mrn-ep24-cover.png', 'image', 2.4, 10), entry(5, 'mrn-ep24-clip.mp4', 'video', 220, 10), entry(6, 'mrn-guest-notes.docx', 'doc', 0.1, 9),
+    entry(7, 'Screenshot 2026-11-02 at 09.14.png', 'image', 1.8, 11), entry(8, 'Screenshot 2026-12-18 at 16.40.png', 'image', 2.2, 12),
+    entry(9, 'garden-sketch.jpg', 'image', 4.1, 8), entry(10, 'IMG_4388.HEIC', 'image', 3.6, 7), entry(11, 'Nexus-guide.pdf', 'doc', 2.8, 2), entry(12, 'roadmap-2027.pptx', 'doc', 12, 12),
+    entry(13, 'Figma-124.dmg', 'installer', 210, 6), entry(14, 'brand-assets.zip', 'archive', 96, 7), entry(15, 'old-trip-photos', 'folder', 820, 6),
+    entry(16, 'nazif-website', 'folder', 180, 12, 'code'), entry(17, 'Family.photoslibrary', 'other', 5400, 9, 'library'), entry(18, 'q4-report-draft.docx', 'doc', 0.6, 12, 'open'), entry(19, 'Ubuntu.iso.part', 'other', 2100, 12, 'part'),
+  ],
+  inside: (id: number) => ['IMG_0012.JPG', 'IMG_0013.JPG', 'hotel-booking.pdf'].map((n, i) => entry(100 + id * 10 + i, n, n.endsWith('pdf') ? 'doc' : 'image', 2, 6, null, 'old-trip-photos')),
   traces: () => ({ wifi: 23, traces: [
     { id: 0, source: 'Safari', kind: 'history', bytes: 4.2e7, open: false },
     { id: 1, source: 'Safari', kind: 'cookies', bytes: 1.1e6, open: false },
@@ -64,3 +77,7 @@ export const history = () => {
     row(90, '/Users/you/Library/Developer/Xcode/DerivedData', 7.2e9, 'trash', 'removed'),
   ]
 }
+
+export const moves = (): MoveRow[] => [
+  { time: Date.now() - 36e5 * 3, folder: { name: 'Desktop', path: '~/Desktop' }, bytes: 8.2e8, moved: 3, can_undo: true, undone: false, files: ['Screenshot 09.14.png → Screenshots/Screenshot 09.14.png', 'offer.pdf → Documents/offer.pdf', 'intro-cut.mp4 → Audio and video/intro-cut.mp4'] },
+]

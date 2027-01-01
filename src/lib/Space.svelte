@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from './Check.svelte'
   import Confirm from './Confirm.svelte'
+  import EmptyTrash from './EmptyTrash.svelte'
   import SelectAll from './SelectAll.svelte'
   import Hero from './Hero.svelte'
   import Icon from './Icon.svelte'
@@ -85,6 +86,7 @@
       </nav>
       {#if space.moved}
         <p class="moved" role="status">{fill('done.moved', { size: size(space.moved.bytes) })}{#if space.moved.skipped} · {t('done.skipped')}: {space.moved.skipped}{/if}</p>
+        <div class="empty"><EmptyTrash /></div>
       {/if}
       {#if space.failed}<p class="moved" role="alert">{t('scan.failed')}</p>{/if}
       <div class="map" dir="ltr" aria-busy={space.busy} bind:clientWidth={width} bind:clientHeight={height}>
@@ -121,6 +123,7 @@
 {/if}
 
 <style>
+  .empty { display: flex; justify-content: center; flex: none; }
   .wrap { position: absolute; top: 6px; bottom: 24px; left: 40px; right: 40px; display: flex; gap: 16px; }
   .side { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   header { display: flex; align-items: center; gap: 10px; padding: 14px 20px 8px; }
@@ -148,8 +151,8 @@
   .ball:disabled { cursor: default; }
   .ball.lit { scale: 1.08; }
   .ball.ticked { border: 3px solid var(--tx); }
-  .h1 { --hue: #d8467f; } .h2 { --hue: #4a6cf0; } .h3 { --hue: #14a7b4; } .h4 { --hue: #1faf7e; } .h5 { --hue: #ee8434; } .h6 { --hue: #8a55e6; } .h7 { --hue: #d99a3e; } .h8 { --hue: #3b7fd9; }
-  .h0 { --hue: #6d7f9f; }
+  .h1 { --hue: #a8567a; } .h2 { --hue: #5468a8; } .h3 { --hue: #2f8a8f; } .h4 { --hue: #3f9d6d; } .h5 { --hue: #d99a3e; } .h6 { --hue: #7562a3; } .h7 { --hue: #b97b28; } .h8 { --hue: #2e739e; }
+  .h0 { --hue: #5a6873; }
   .art { width: 40%; height: 40%; }
   .ball strong { max-width: 90%; font-size: 14px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ball span { font-size: 12px; }

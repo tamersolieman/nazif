@@ -2,6 +2,12 @@
 
 What changed in each version of Nazif. The app shows the same notes under "What's new".
 
+## 0.3.0 (2027-01-01)
+
+- A new Organize tab: Nazif suggests folders for Downloads, Documents, Desktop or a folder you pick, moves only after you approve, and can undo it
+- A big Empty Trash button after cleaning and in History
+- Section colours now follow the Tamer Soliman design system
+
 ## 0.2.0 (2026-12-31)
 
 - A new design, with its own colour for every section

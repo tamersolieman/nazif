@@ -30,9 +30,9 @@
 <style>
   .bar { position: absolute; top: 0; left: 0; right: 0; height: 92px; display: flex; align-items: center; justify-content: center; z-index: 5; }
   nav { position: relative; display: flex; gap: 2px; padding: 6px; border-radius: 22px; background: var(--glass); border: 1px solid var(--edge); box-shadow: 0 10px 30px var(--shadow); }
-  .slide { position: absolute; top: 6px; inset-inline-start: 6px; width: 74px; height: 62px; border-radius: 17px; background: var(--glass2); box-shadow: inset 0 1px 0 var(--edge); transform: translateX(calc(var(--at) * 76px)); transition: transform .45s cubic-bezier(.3, 1.35, .5, 1); }
-  :global([dir='rtl']) .slide { transform: translateX(calc(var(--at) * -76px)); }
-  .tab { position: relative; width: 74px; height: 62px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 17px; background: none; font-size: 12px; font-weight: 700; color: var(--tx2); }
+  .slide { position: absolute; top: 6px; inset-inline-start: 6px; width: 72px; height: 62px; border-radius: 17px; background: var(--glass2); box-shadow: inset 0 1px 0 var(--edge); transform: translateX(calc(var(--at) * 74px)); transition: transform .45s cubic-bezier(.3, 1.35, .5, 1); }
+  :global([dir='rtl']) .slide { transform: translateX(calc(var(--at) * -74px)); }
+  .tab { position: relative; width: 72px; height: 62px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 17px; background: none; font-size: 12px; font-weight: 700; color: var(--tx2); }
   .tab[aria-current] { color: var(--tx); font-weight: 900; }
   .tab :global(.obj) { width: 34px; height: 34px; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
   .tab:hover :global(.obj) { transform: translateY(-3px) scale(1.14); }

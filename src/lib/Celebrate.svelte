@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte'
   import Icon from './Icon.svelte'
+  import type { Kind } from './art'
   import { burst } from './fx'
-  let { title, lead, children }: { title: string; lead: string; children?: Snippet } = $props()
+  let { title, lead, kind = 'home', children }: { title: string; lead: string; kind?: Kind; children?: Snippet } = $props()
   let art: HTMLDivElement
   onMount(() => {
     const timer = setTimeout(() => { const r = art.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2) }, 250)
@@ -11,7 +12,7 @@
 </script>
 
 <div class="center">
-  <div class="art in" bind:this={art}><Icon kind="home" /></div>
+  <div class="art in" bind:this={art}><Icon {kind} /></div>
   <h1 class="in" style="--i:2">{title}</h1>
   <p class="lead in" style="--i:3" role="status">{lead}</p>
   <div class="in" style="--i:4">{@render children?.()}</div>

@@ -1,6 +1,6 @@
 /* Look approved from the redesign prototype (design/redesign-prototype). */
 :root {
-  --c0: #dceeff; --c4: #63b4ff; --c5: #2a62c9;
+  --c0: #dbe7ef; --c4: #5c92b3; --c5: #2a6a92;
   --tx: #13233a; --tx2: rgba(19, 35, 58, .78); --tx3: rgba(19, 35, 58, .62);
   --glass: rgba(255, 255, 255, .58); --glass2: rgba(255, 255, 255, .82); --edge: rgba(255, 255, 255, .95); --hair: rgba(19, 35, 58, .1);
   --btn: #13233a; --btnTx: #fff; --shadow: rgba(40, 60, 100, .16);
