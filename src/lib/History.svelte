@@ -38,15 +38,19 @@
   const kind = (e: Entry): Group => (e.move ? 'moved' : e.outcome === 'emptied' ? 'removed' : e.outcome === 'removed' ? (e.mode === 'trash' ? 'trash' : 'removed') : e.outcome === 'restored' ? 'restored' : 'failed')
   const outcome = (e: Entry) => t(e.move?.undone ? 'history.undone' : e.outcome === 'emptied' ? 'history.emptied' : e.outcome === 'started' ? 'log.started' : label[kind(e)])
   const cleared = (e: Entry) => !e.move && !e.repeat && (e.outcome === 'removed' || e.outcome === 'emptied')
-  const name = (path: string) => path.split('/').filter(Boolean).pop() ?? path
-  const icon = (path: string): Kind =>
-    path.endsWith('.app') || path.includes('/Application Support/') || path.includes('/Containers/') ? 'apps'
-    : path.includes('/.Trash') ? 'files'
-    : path.includes('/Caches') || path.includes('/Logs') || path.includes('/Developer/') ? 'cleanup'
-    : path.includes('/Safari') || path.includes('/Cookies') || path.includes('/Chrome') ? 'privacy'
-    : path.includes('LaunchAgents') ? 'performance' : 'files'
+  const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
+  // Windows renames what it recycles, so the log also keeps the name an item had.
+  const where = (e: Entry) => e.from ?? e.path
+  const icon = (path: string): Kind => {
+    const p = path.replace(/\\/g, '/').toLowerCase()
+    return p.endsWith('.app') || p.includes('/application support/') || p.includes('/containers/') ? 'apps'
+      : p.includes('/.trash') || p.includes('/$recycle.bin') ? 'files'
+      : p.includes('cache') || p.includes('/logs') || p.includes('/developer/') || p.includes('/temp/') || p.includes('/crashdumps/') ? 'cleanup'
+      : p.includes('/safari') || p.includes('/cookies') || p.includes('/chrome') ? 'privacy'
+      : p.includes('launchagents') ? 'performance' : 'files'
+  }
 
-  const shown = $derived((log ?? []).filter((e) => (filter === 'all' || kind(e) === filter) && [e.path, ...e.files].some((p) => p.toLowerCase().includes(query.trim().toLowerCase()))))
+  const shown = $derived((log ?? []).filter((e) => (filter === 'all' || kind(e) === filter) && [where(e), ...e.files].some((p) => p.toLowerCase().includes(query.trim().toLowerCase()))))
 
   const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
   const ago = (time: number) => Math.round((midnight(Date.now()) - midnight(time)) / 864e5)
@@ -124,8 +128,8 @@
       {#each d.entries as entry, n}
         <details class="entry in" style="--i:{Math.min(n, 8)}">
           <summary>
-            <Icon kind={entry.move ? 'organize' : icon(entry.path)} />
-            <span class="grow"><b><bdi>{entry.move ? fill('history.organized', { folder: entry.move.folder.name }) : name(entry.path)}</bdi></b><small dir="ltr">{entry.path}</small></span>
+            <Icon kind={entry.move ? 'organize' : icon(where(entry))} />
+            <span class="grow"><b><bdi>{entry.move ? fill('history.organized', { folder: entry.move.folder.name }) : name(where(entry))}</bdi></b><small dir="ltr">{where(entry)}</small></span>
             <small class="time" dir="ltr">{clock(entry.time)}</small>
             <span class="tag" style="--dot:{colour[kind(entry)]}">{outcome(entry)}</span>
             <bdi class="amt" dir="ltr">{size(entry.bytes)}</bdi>

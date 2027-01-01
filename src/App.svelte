@@ -31,6 +31,9 @@
   import WindowButtons from './lib/WindowButtons.svelte'
   import { windows } from './lib/platform'
 
+  /** The sections built for Windows so far. */
+  const onWindows: Page[] = ['home', 'cleanup', 'files', 'history', 'settings']
+
   let step = $state<'welcome' | 'permission' | 'app'>(prefs.onboarded ? 'app' : 'welcome')
   let page = $state<Page>('home')
   let access = $state(false)
@@ -126,11 +129,11 @@
           </ol>
         {/snippet}
       </Hero>
-    {:else if windows && page !== 'home' && page !== 'settings'}
+    {:else if windows && !onWindows.includes(page)}
       <Hero kind={sky} title={t('soon.title')} lead={t('soon.lead')} />
     {:else if page === 'home'}
       <Home {access} onaccess={() => (step = 'permission')} oncleanup={() => { focus = 'junk'; page = 'cleanup' }}
-        onspace={() => (page = 'space')} onfiles={() => { filesTab = 'large'; page = 'files' }} onlog={showLog}
+        onspace={() => (page = windows ? 'cleanup' : 'space')} onfiles={() => { filesTab = windows ? 'downloads' : 'large'; page = 'files' }} onlog={showLog}
         onstartup={() => { perfTab = 'startup'; perfStarted = true; page = 'performance' }}
         onprivacy={() => { privacyTab = 'permissions'; privacyStarted = true; page = 'privacy' }} />
     {:else if page === 'performance'}

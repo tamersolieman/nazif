@@ -17,7 +17,9 @@ Keep the same certificate, or macOS will ask for Full Disk Access again.
 
 Screens are shared. `src-tauri/src/shared` is built everywhere, `mac` and `win` only on their own
 system. Labels that name Mac things are replaced by `src/locales/windows.*.json`, and
-`tauri.windows.conf.json` sets the window and installer. So far the Windows app only opens.
+`tauri.windows.conf.json` sets the window and installer. Windows has its own removal engine in `src-tauri/src/win`: protected folders, the Recycle Bin
+(an item Windows would delete for good is left where it is), the same history and restore. So far
+Home, Cleanup, Downloads, History and Settings work.
 
 GitHub builds the installer, installs it and tries it (`.github/workflows/windows.yml`); the
 installer and screenshots are in the run's `nazif-windows` download. Windows will warn about an

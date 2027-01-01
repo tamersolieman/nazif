@@ -1,8 +1,11 @@
 import { removeItems, scanArea, type Found, type Pick } from './backend'
+import { windows } from './platform'
 import { prefs, t, type Key } from './prefs.svelte'
 
-export const junkAreas = ['junk', 'ai', 'mail', 'trash'] as const
-export type Area = (typeof junkAreas)[number] | 'downloads' | 'large' | 'dupes' | 'similar' | 'apps' | 'leftovers'
+type Junk = 'junk' | 'ai' | 'mail' | 'trash'
+// Windows has no local mail attachment folder to clean.
+export const junkAreas: readonly Junk[] = windows ? ['junk', 'ai', 'trash'] : ['junk', 'ai', 'mail', 'trash']
+export type Area = Junk | 'downloads' | 'large' | 'dupes' | 'similar' | 'apps' | 'leftovers'
 export type Item = Found & { area: Area }
 
 export const size = (bytes: number) => {

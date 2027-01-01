@@ -32,6 +32,9 @@ pub struct LogEntry {
     /// Where macOS put it in the Trash, so it can be put back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trashed: Option<PathBuf>,
+    /// What it was called before the Recycle Bin renamed it. Windows only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<PathBuf>,
 }
 
 /// File names kept per removal, so the history file stays small.
@@ -49,7 +52,7 @@ pub fn append(log: &Path, entry: &LogEntry) -> io::Result<()> {
 /// Records a removal done by the system itself, such as a Time Machine snapshot.
 pub fn record(log: &Path, name: &str, outcome: &str) -> io::Result<()> {
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new(), count: 0, repeat: false, trashed: None })
+    append(log, &LogEntry { time, path: name.into(), bytes: 0, mode: Mode::Permanent, outcome: outcome.into(), files: Vec::new(), count: 0, repeat: false, trashed: None, from: None })
 }
 
 /// Newest first, one row per removal: the latest outcome, with the file list
@@ -108,6 +111,17 @@ fn settle(rows: &mut [LogEntry]) {
     }
 }
 
+/// The history as a spreadsheet file.
+pub fn csv(rows: &[LogEntry]) -> String {
+    let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    let mut out = String::from("time_ms,path,bytes,mode,outcome\n");
+    for r in rows {
+        let mode = if r.mode == Mode::Trash { "trash" } else { "permanent" };
+        out += &format!("{},{},{},{mode},{}\n", r.time, quote(&r.from.as_ref().unwrap_or(&r.path).to_string_lossy()), r.bytes, r.outcome);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,7 +130,7 @@ mod tests {
     fn emptied_items_are_counted_once_and_lists_stay_short() {
         let log = std::env::temp_dir().join(format!("nazif-settle-{}.jsonl", std::process::id()));
         let _ = fs::remove_file(&log);
-        let row = |time, path: &str, mode, trashed: Option<&str>, n: usize| LogEntry { time, path: path.into(), bytes: 5, mode, outcome: "removed".into(), files: (0..n).map(|i| i.to_string().into()).collect(), count: 0, repeat: false, trashed: trashed.map(Into::into) };
+        let row = |time, path: &str, mode, trashed: Option<&str>, n: usize| LogEntry { time, path: path.into(), bytes: 5, mode, outcome: "removed".into(), files: (0..n).map(|i| i.to_string().into()).collect(), count: 0, repeat: false, trashed: trashed.map(Into::into), from: None };
         append(&log, &row(1, "/u/a", Mode::Trash, Some("/u/.Trash/a"), 300)).unwrap();
         append(&log, &row(2, "/u/.Trash/a", Mode::Permanent, None, 1)).unwrap();
         append(&log, &row(3, "/u/b", Mode::Trash, Some("/u/.Trash/b"), 1)).unwrap();

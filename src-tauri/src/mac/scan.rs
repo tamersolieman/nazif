@@ -3,7 +3,7 @@
 
 use crate::mac::safe_delete::{self, Guard, Mode, Plan};
 use crate::mac::{apps, files, images};
-use serde::Serialize;
+pub use crate::shared::found::Found;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -15,23 +15,6 @@ struct Rule {
     root: PathBuf,
     paths: Vec<PathBuf>,
     selected: fn(&Path, u64) -> bool,
-}
-
-#[derive(Debug, Serialize)]
-pub struct Found {
-    pub id: u32,
-    pub rule: &'static str,
-    pub name: String,
-    pub path: String,
-    pub bytes: u64,
-    pub files: u64,
-    pub days: u64,
-    pub selected: bool,
-    /// Which app or set of duplicates it belongs to.
-    pub group: u32,
-    pub label: String,
-    /// "", "kept", "name", "unsure", "unused" or "protected"
-    pub note: &'static str,
 }
 
 /// What a scan saw. Removal refers to items by `id` only.

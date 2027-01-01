@@ -318,7 +318,7 @@ fn remove_one(guard: &Guard, plan: &Plan, item: &Item, mode: Mode, log: &Path, t
         return Outcome::Refused(Blocked::HasMountedVolume);
     }
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), count: now.files.len() as u64, files: now.files.into_iter().take(LISTED).collect(), repeat: false, trashed: None };
+    let mut entry = LogEntry { time, path: real.clone(), bytes: now.bytes, mode, outcome: "started".into(), count: now.files.len() as u64, files: now.files.into_iter().take(LISTED).collect(), repeat: false, trashed: None, from: None };
     // No log, no removal.
     if let Err(e) = append(log, &entry) {
         return Outcome::Failed(format!("cannot write the log: {e}"));

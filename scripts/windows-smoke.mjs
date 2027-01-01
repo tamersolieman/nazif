@@ -1,9 +1,10 @@
 // Installs the built Windows app, opens it and drives it through WebView2's
-// debugging port: both languages, both looks and the window buttons.
+// debugging port: both languages, both looks, one recycle and restore of a
+// made-up file, and the window buttons.
 // Screenshots go to screenshots/. Run on Windows after `npx tauri build`.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -66,12 +67,32 @@ try {
     assert.equal(await run(`document.querySelectorAll('.win button').length`), 3)
     await shot(`home-${lang}-${look}`)
     // The health checks come from the Windows side of the app, not from the page.
-    assert.ok(await run(`window.__TAURI_INTERNALS__.invoke('health_check').then((h) => h.disk === null)`))
+    assert.ok(await run(`window.__TAURI_INTERNALS__.invoke('health_check').then((h) => h.disk === null && h.storage.total > 0 && h.uptime_days !== null)`))
     for (const [tab, name] of [[1, 'cleanup'], [-1, 'settings']]) {
       await run(tab < 0 ? `document.querySelector('.switches button:nth-child(3)').click()` : `document.querySelectorAll('.tab')[${tab}].click()`)
+      if (name === 'cleanup') await wait(6000)
       await shot(`${name}-${lang}-${look}`)
     }
   }
+
+  // One real round through the installed app, on a made-up file only: list
+  // Downloads, recycle that one item, and put it back from the history.
+  const invoke = (command, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`)
+  const made = join(process.env.USERPROFILE, 'Downloads', 'nazif-smoke.bin')
+  writeFileSync(made, Buffer.alloc(4096, 1))
+  const found = (await invoke('scan_area', { area: 'downloads' })).find((f) => f.name === 'nazif-smoke.bin')
+  assert.ok(found, 'the made-up file was not listed')
+  const [done] = await invoke('remove_items', { picks: [{ area: 'downloads', ids: [found.id] }], permanentConfirmed: false })
+  assert.equal(done.removed, true)
+  assert.equal(existsSync(made), false)
+  const row = (await invoke('removal_log')).find((r) => r.path.endsWith('nazif-smoke.bin'))
+  assert.equal(row.outcome, 'removed')
+  assert.match(row.trashed, /\$Recycle\.Bin/i)
+  await invoke('restore_item', { time: row.time, path: row.path })
+  assert.equal(existsSync(made), true)
+  // Scans only look; these must answer on a real Windows.
+  for (const area of ['junk', 'ai', 'trash']) console.log(`${area}: ${(await invoke('scan_area', { area })).length} items`)
+  assert.ok((await invoke('protected_folders')).includes('~\\Documents'))
 
   const maximized = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })`)
   const press = (n) => run(`document.querySelectorAll('.win button')[${n}].click()`)

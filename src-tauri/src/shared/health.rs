@@ -1,7 +1,9 @@
 //! What Home shows about the computer. Each system fills in what it can read;
 //! anything it cannot is left as `None`, never guessed.
 
+use crate::shared::log::{LogEntry, Mode};
 use serde::Serialize;
+use std::path::Path;
 
 #[derive(Serialize, Default)]
 pub struct Health {
@@ -62,4 +64,46 @@ pub struct Cleared {
     pub apps: u64,
     pub files: u64,
     pub trash: u64,
+}
+
+/// Keeps one reading a day for the last 30 days and returns them.
+pub fn record(store: &Path, day: u64, free: u64) -> Vec<(u64, u64)> {
+    let mut all: Vec<(u64, u64)> = std::fs::read(store).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    all.retain(|&(d, _)| d != day && d + 30 >= day && d < day);
+    all.push((day, free));
+    all.sort_unstable();
+    if let Some(dir) = store.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(store, serde_json::to_vec(&all).unwrap_or_default());
+    all
+}
+
+/// What has really left the disk: deleted for good, or trashed and since gone
+/// from the Trash. Each thing counts once.
+pub fn cleared(rows: &[LogEntry], gone: impl Fn(&Path) -> bool) -> Cleared {
+    let mut c = Cleared { since: rows.iter().map(|r| r.time).min(), ..Default::default() };
+    for r in rows {
+        let left = match r.mode {
+            Mode::Permanent => r.outcome == "removed" && !r.repeat,
+            Mode::Trash => r.outcome == "emptied" || (r.outcome == "removed" && r.trashed.as_deref().is_some_and(&gone)),
+        };
+        if !left {
+            continue;
+        }
+        // Windows writes the same places with the other slash.
+        let path = r.path.to_string_lossy().replace('\\', "/").to_lowercase();
+        let has = |parts: &[&str]| parts.iter().any(|p| path.contains(p));
+        let part = if path.ends_with(".app") || has(&["/application support/", "/containers/"]) {
+            &mut c.apps
+        } else if has(&["/.trash/", "/$recycle.bin/"]) {
+            &mut c.trash
+        } else if has(&["cache", "/logs", "/developer/", "/safari", "/cookies", "/chrome", "/temp/", "/crashdumps/", "/wer/", "/explorer/thumbcache"]) {
+            &mut c.cleanup
+        } else {
+            &mut c.files
+        };
+        *part += r.bytes;
+    }
+    c
 }

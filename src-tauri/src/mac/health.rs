@@ -1,8 +1,7 @@
 //! What Home shows about the Mac. Reads only; anything that cannot be read is
 //! left as `None`, never guessed.
 
-use crate::mac::safe_delete::{LogEntry, Mode};
-pub use crate::shared::health::{Backup, Battery, Cleared, Health, Memory, Storage};
+pub use crate::shared::health::{cleared, record, Backup, Battery, Health, Memory, Storage};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -113,47 +112,6 @@ fn volume(home: &Path) -> Option<(String, u64, u64, bool)> {
     }
 }
 
-/// Keeps one reading a day for the last 30 days and returns them.
-fn record(store: &Path, day: u64, free: u64) -> Vec<(u64, u64)> {
-    let mut all: Vec<(u64, u64)> = std::fs::read(store).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    all.retain(|&(d, _)| d != day && d + 30 >= day && d < day);
-    all.push((day, free));
-    all.sort_unstable();
-    if let Some(dir) = store.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(store, serde_json::to_vec(&all).unwrap_or_default());
-    all
-}
-
-/// What has really left the disk: deleted for good, or trashed and since gone
-/// from the Trash. Each thing counts once.
-pub fn cleared(rows: &[LogEntry], gone: impl Fn(&Path) -> bool) -> Cleared {
-    let mut c = Cleared { since: rows.iter().map(|r| r.time).min(), ..Default::default() };
-    for r in rows {
-        let left = match r.mode {
-            Mode::Permanent => r.outcome == "removed" && !r.repeat,
-            Mode::Trash => r.outcome == "emptied" || (r.outcome == "removed" && r.trashed.as_deref().is_some_and(&gone)),
-        };
-        if !left {
-            continue;
-        }
-        let path = r.path.to_string_lossy();
-        let has = |parts: &[&str]| parts.iter().any(|p| path.contains(p));
-        let part = if path.ends_with(".app") || has(&["/Application Support/", "/Containers/"]) {
-            &mut c.apps
-        } else if has(&["/.Trash/"]) {
-            &mut c.trash
-        } else if has(&["/Caches", "/Logs", "/Developer/", "/Safari", "/Cookies", "/Chrome"]) {
-            &mut c.cleanup
-        } else {
-            &mut c.files
-        };
-        *part += r.bytes;
-    }
-    c
-}
-
 #[derive(Deserialize, Default)]
 struct Hardware {
     machine_name: Option<String>,
@@ -203,6 +161,8 @@ pub fn check(home: &Path, store: &Path, log: &Path) -> Health {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::health::Cleared;
+    use crate::mac::safe_delete::{LogEntry, Mode};
 
     #[test]
     fn reads_battery_disk_and_apps() {
@@ -227,7 +187,7 @@ mod tests {
 
     #[test]
     fn cleared_counts_only_what_left_the_disk_once() {
-        let row = |time, path: &str, mode, outcome: &str, repeat, bytes| LogEntry { time, path: path.into(), bytes, mode, outcome: outcome.into(), files: Vec::new(), count: 0, repeat, trashed: Some(format!("/t{path}").into()) };
+        let row = |time, path: &str, mode, outcome: &str, repeat, bytes| LogEntry { time, path: path.into(), bytes, mode, outcome: outcome.into(), files: Vec::new(), count: 0, repeat, trashed: Some(format!("/t{path}").into()), from: None };
         let rows = [
             row(9, "/u/Library/Caches/a", Mode::Trash, "emptied", false, 1),
             row(8, "/u/.Trash/a", Mode::Permanent, "removed", true, 1),

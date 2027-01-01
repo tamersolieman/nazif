@@ -36,7 +36,7 @@
     ...(trashed ? [fill('confirm.trash', { size: size(trashed) })] : []),
     ...(permanent ? [fill('confirm.permanent', { size: size(permanent) })] : []),
   ])
-  const spans = [[6, 2], [6, 1], [3, 1], [3, 1]]
+  const spans = junkAreas.length === 3 ? [[6, 2], [6, 1], [6, 1]] : [[6, 2], [6, 1], [3, 1], [3, 1]]
   const show = (a: Area) => { area = a; detail = true }
 </script>
 

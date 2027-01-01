@@ -6,7 +6,7 @@
   import { apply, prefs, t } from './prefs.svelte'
 
   let folders = $state<string[]>([])
-  onMount(async () => { if (!windows) folders = await protectedFolders() })
+  onMount(async () => { folders = await protectedFolders() })
 </script>
 
 <div class="page">
@@ -16,7 +16,7 @@
   <h2>{t('settings.general')}</h2>
   <section class="panel in">
     <Choices />
-    <!-- The tray icon and removal come to Windows in later steps. -->
+    <!-- The tray icon comes to Windows in a later step. -->
     {#if !windows}
       <label class="line">
         <span><strong>{t('menubar.setting')}</strong><small>{t('menubar.note')}</small></span>
@@ -25,19 +25,17 @@
     {/if}
   </section>
 
-  {#if !windows}
-    <h2>{t('settings.safety')}</h2>
-    <section class="panel in" style="--i:1">
-      <p class="line">{t('settings.trash')}</p>
-      <p class="line">{t('settings.ask')}</p>
-    </section>
+  <h2>{t('settings.safety')}</h2>
+  <section class="panel in" style="--i:1">
+    <p class="line">{t('settings.trash')}</p>
+    <p class="line">{t('settings.ask')}</p>
+  </section>
 
-    <h2>{t('settings.protected')}</h2>
-    <section class="panel in" style="--i:2">
-      <p class="line">{t('settings.protected.lead')}</p>
-      <div class="folders">{#each folders as folder}<code dir="ltr">{folder}</code>{/each}</div>
-    </section>
-  {/if}
+  <h2>{t('settings.protected')}</h2>
+  <section class="panel in" style="--i:2">
+    <p class="line">{t('settings.protected.lead')}</p>
+    <div class="folders">{#each folders as folder}<code dir="ltr">{folder}</code>{/each}</div>
+  </section>
 </div>
 
 <style>

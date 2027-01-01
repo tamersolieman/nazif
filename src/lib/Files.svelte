@@ -7,6 +7,7 @@
   import Review from './Review.svelte'
   import Scanner from './Scanner.svelte'
   import { areaIcon } from './looks'
+  import { windows } from './platform'
   import SelectAll from './SelectAll.svelte'
   import Thumb from './Thumb.svelte'
   import { downloads, dupes, fill, large, selectDuplicates, similar, size, total, type Item } from './scan.svelte'
@@ -15,7 +16,8 @@
   type Tab = 'downloads' | 'large' | 'dupes' | 'similar'
   let { tab = $bindable(), onlog }: { tab: Tab; onlog: () => void } = $props()
   let asking = $state(false)
-  const tabs: Tab[] = ['downloads', 'large', 'dupes', 'similar']
+  // The other three come to Windows in the next step.
+  const tabs: Tab[] = windows ? ['downloads'] : ['downloads', 'large', 'dupes', 'similar']
   const sessions = { downloads, large, dupes, similar }
   const session = $derived(sessions[tab])
   const busy = $derived(session.stage === 'scanning' || session.stage === 'working')

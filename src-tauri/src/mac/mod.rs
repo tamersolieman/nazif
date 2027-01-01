@@ -14,6 +14,7 @@ pub mod scan;
 pub mod system;
 pub mod walk;
 
+use crate::shared::log::csv;
 use safe_delete::{Guard, LogEntry};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -610,16 +611,6 @@ async fn export_log(app: tauri::AppHandle) -> Result<(), String> {
         std::process::Command::new("/usr/bin/open").arg("-R").arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string())
     })
     .await
-}
-
-fn csv(rows: &[safe_delete::LogEntry]) -> String {
-    let quote = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
-    let mut out = String::from("time_ms,path,bytes,mode,outcome\n");
-    for r in rows {
-        let mode = if r.mode == safe_delete::Mode::Trash { "trash" } else { "permanent" };
-        out += &format!("{},{},{},{mode},{}\n", r.time, quote(&r.path.to_string_lossy()), r.bytes, r.outcome);
-    }
-    out
 }
 
 /// Organize's moves, in the same columns: path is where it was.
