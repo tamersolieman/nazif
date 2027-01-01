@@ -11,8 +11,9 @@ Both buttons give the latest release.
 
 - **Mac** (Apple silicon): open the DMG and drag Nazif to Applications. It is not notarized, so if macOS
   blocks it, choose Open Anyway in System Settings, Privacy & Security.
-- **Windows**: an early test version. Only Home and Settings work, and nothing is scanned or removed.
-  It is not signed, so if Windows warns you, choose More info, then Run anyway.
+- **Windows**: an early test version. Home, Cleanup, Downloads, History and Settings work. Files go to the
+  Recycle Bin and can be restored from History; emptying the Recycle Bin is permanent. It is not signed,
+  so if Windows warns you, choose More info, then Run anyway.
 
 ## Run it
 
