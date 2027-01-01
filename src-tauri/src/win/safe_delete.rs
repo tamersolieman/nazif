@@ -11,6 +11,8 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// A file Windows marks as its own.
+const SYSTEM: u32 = 0x4;
 /// A link or junction, or a file kept by a cloud service.
 const REPARSE_POINT: u32 = 0x400;
 /// Reading any of these would download the file: offline, recall on open, recall on access.
@@ -115,7 +117,11 @@ impl Guard {
         // Also covers any folder that contains a protected one.
         let holds_protected = self.sealed.iter().chain(&self.kept).chain(&self.bins).any(|s| s.starts_with(&k));
         let other_user = self.home.parent().is_some_and(|users| users.parent().is_some() && k.starts_with(users) && !k.starts_with(&self.home));
-        if sealed || holds_protected || other_user || (in_any_bin && !in_bin) {
+        // Windows' own files in the home folder: the registry and what it writes beside it.
+        let windows_file = policy == Policy::Personal
+            && meta.is_file()
+            && (attributes(&meta) & SYSTEM != 0 || k.parent() == Some(self.home.as_path()) && name.to_string_lossy().to_lowercase().starts_with("ntuser"));
+        if sealed || holds_protected || other_user || windows_file || (in_any_bin && !in_bin) {
             return Err(Blocked::Protected);
         }
         // Outside the bin, links and junctions are left as they are.

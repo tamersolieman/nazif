@@ -156,9 +156,9 @@
   .art { width: 40%; height: 40%; }
   .ball strong { max-width: 90%; font-size: 14px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ball span { font-size: 12px; }
-  footer { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 18px; }
-  footer div { flex: 1; min-width: 0; }
-  footer strong { display: block; font-size: 22px; font-weight: 900; }
+  footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 18px; }
+  footer div { flex: 1; min-width: 180px; }
+  footer strong { display: block; font-size: 22px; font-weight: 900; white-space: nowrap; }
   footer span { display: block; min-height: 18px; font-size: 12px; color: var(--tx3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @keyframes blow { from { opacity: 0; transform: scale(.2); } }
   @keyframes bob { from { transform: translateY(-5px); } to { transform: translateY(6px); } }

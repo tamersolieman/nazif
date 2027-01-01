@@ -105,10 +105,15 @@ mod tests {
     fn folder_sizes_add_up_and_protected_folders_are_marked() {
         let f = Fake::new("lens");
         f.file(r"Projects\deep\b");
+        f.file("NTUSER.DAT");
+        f.file("marked.bin");
+        assert!(std::process::Command::new("attrib").args(["+s", "+h"]).arg(f.path("marked.bin")).status().unwrap().success());
         let mut map = Map::new(&f.home);
-        assert!(map.size(&map.home) >= 16384);
+        assert!(map.size(&map.home) >= 24576);
         let got: HashMap<_, _> = map.list(&f.folders(), &map.home).found.into_iter().map(|x| (x.name, x.note)).collect();
-        assert_eq!((got["Documents"], got["AppData"], got["Projects"]), ("protected", "protected", ""));
+        for (name, note) in [("Documents", "protected"), ("AppData", "protected"), ("NTUSER.DAT", "protected"), ("marked.bin", "protected"), ("Projects", "")] {
+            assert_eq!(got[name], note, "{name}");
+        }
         let (all, projects) = (map.size(&map.home), map.size(&map.home.join("Projects")));
         map.forget(&map.home.join("Projects"), projects);
         assert_eq!(map.size(&map.home), all - projects);
