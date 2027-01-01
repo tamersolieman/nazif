@@ -41,8 +41,8 @@
     {/each}
     {#if updates.data.store}<p class="note">{fill('updates.store', { n: updates.data.store })}</p>{/if}
   {:else}
-    <p class="note">{updates.failed ? t('scan.failed') : t('updates.lead')}</p>
-    <button class="pill" onclick={() => updates.check()}>{t('updates.check')}</button>
+    {#if updates.failed}<p class="note">{t('scan.failed')}</p>{/if}
+    <button class="pill check" onclick={() => updates.check()}>{t('updates.check')}</button>
   {/if}
 </div>
 {#if asking}
@@ -51,5 +51,6 @@
 {/if}
 
 <style>
+  .check { margin: 20px; }
   .item small[dir='ltr'] { text-align: left; }
 </style>

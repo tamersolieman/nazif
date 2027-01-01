@@ -3,7 +3,7 @@
 // made-up file, and the window buttons. On the build machine it also organizes and
 // undoes, finds large, duplicate and alike files, uninstalls a throwaway program,
 // switches a startup item and clears made-up browser traces. It ends with the
-// icon by the clock and what the background animation costs.
+// icon by the clock.
 // Screenshots go to screenshots/. Run on Windows after `npx tauri build`.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -285,22 +285,6 @@ try {
   const size = await run('({ width: innerWidth, height: innerHeight, screen: screen.availWidth + "x" + screen.availHeight, scale: devicePixelRatio, threads: navigator.hardwareConcurrency })')
   console.log('Window:', JSON.stringify(size))
   assert.ok(size.width >= 1090 && size.height >= 710, 'the layout does not fit the window')
-
-  // What the background costs while Nazif just sits there.
-  const processor = () => Number(execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Process nazif,msedgewebview2 | Measure-Object CPU -Sum).Sum']).toString().trim())
-  await run(`document.querySelectorAll('.tab')[0].click()`)
-  // Windows Server ships with animations off, which would measure nothing.
-  console.log('Animations off in Windows:', await run(`matchMedia('(prefers-reduced-motion: reduce)').matches`))
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-  await send('Page.bringToFront')
-  console.log('Running animations:', await run(`document.getAnimations().filter((a) => a.playState === 'running').length`))
-  for (const calm of [false, true]) {
-    await run(`document.documentElement.classList.toggle('calm', ${calm})`)
-    await wait(8000)
-    const before = processor()
-    await wait(20000)
-    console.log(`Background ${calm ? 'holding still' : 'moving'}: ${(processor() - before).toFixed(1)} processor seconds in 20.`)
-  }
 
   // With the icon by the clock on, closing only hides; opening Nazif again brings it back.
   const visible = () => run(`window.__TAURI_INTERNALS__.invoke('plugin:window|is_visible', { label: 'main' })`)
