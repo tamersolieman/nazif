@@ -1,6 +1,6 @@
 # Nazif (نظيف)
 
-A personal Mac cleaner app built with Tauri 2. Mac first, Windows later.
+A personal cleaner app built with Tauri 2, for Mac and Windows. The Windows one is a test version.
 
 ## Download
 
@@ -11,7 +11,8 @@ Both buttons give the latest release.
 
 - **Mac** (Apple silicon): open the DMG and drag Nazif to Applications. It is not notarized, so if macOS
   blocks it, choose Open Anyway in System Settings, Privacy & Security.
-- **Windows**: an early test version. All sections work; the icon by the clock is still to come. Files go to
+- **Windows**: a test version. Every section works, and it can stay by the clock when you close it (turn on
+  Show by the clock in Settings). Files go to
   the Recycle Bin and can be restored from History. Uninstalling a program, clearing browsing traces and
   emptying the Recycle Bin cannot be undone. It is not signed, so if Windows warns you, choose More info,
   then Run anyway.
