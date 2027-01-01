@@ -45,7 +45,7 @@ fn folder_size(dir: &Path) -> u64 {
 }
 
 /// Used and total memory: what apps hold, what is wired and what is compressed.
-fn memory() -> (u64, u64) {
+pub(crate) fn memory() -> (u64, u64) {
     let text = |program: &str, args: &[&str]| Command::new(program).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     let total = text("/usr/sbin/sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap_or(0);
     (used_memory(&text("/usr/bin/vm_stat", &[])), total)

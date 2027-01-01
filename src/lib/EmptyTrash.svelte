@@ -6,7 +6,7 @@
   import { t } from './prefs.svelte'
   import { fill, size } from './scan.svelte'
 
-  let { onemptied }: { onemptied?: () => void } = $props()
+  let { onemptied, small }: { onemptied?: () => void; small?: string } = $props()
   let trash = $state({ items: 0, bytes: 0 })
   let asking = $state(false)
   let busy = $state(false)
@@ -32,12 +32,12 @@
   }
 </script>
 
-{#if result}
+{#if result && !small}
   <p role="status">{fill('trash.done', { size: size(result.freed) })}{#if result.left} {fill('trash.left', { n: result.left })}{/if}</p>
 {/if}
 {#if trash.items || busy}
-  <button bind:this={button} class="btn big" disabled={busy} onclick={async () => { await read(); asking = trash.items > 0 }}>
-    {busy ? t('trash.working') : fill('trash.empty', { size: size(trash.bytes) })}
+  <button bind:this={button} class={['btn', small ? 'small' : 'big']} disabled={busy} onclick={async () => { await read(); asking = trash.items > 0 }}>
+    {busy ? t('trash.working') : (small ?? fill('trash.empty', { size: size(trash.bytes) }))}
   </button>
 {/if}
 {#if asking}
@@ -46,6 +46,7 @@
 {/if}
 
 <style>
+  .small { flex: none; min-height: 30px; padding: 0 12px; font-size: 13px; }
   p { margin: 0 0 8px; font-weight: 800; }
   .big { flex: none; min-height: 58px; padding: 0 20px; border-radius: 18px; font-size: 18px; font-weight: 900; background: #c94f44; border-color: #c94f44; color: #fff; white-space: normal; }
 </style>

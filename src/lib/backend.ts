@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import type { Health } from './health'
 import type { Item } from './sorting'
 
 export type LogEntry = { time: number; path: string; bytes: number; mode: 'trash' | 'permanent'; outcome: 'started' | 'removed' | 'failed' | 'restored' | 'emptied'; files: string[]; count?: number; repeat?: boolean; trashed?: string }
@@ -75,3 +76,4 @@ export const organizeHistory = async (): Promise<MoveRow[]> => (isTauri() ? invo
 export const trashInfo = async (): Promise<{ items: number; bytes: number }> => (isTauri() ? invoke('trash_info') : import.meta.env.DEV ? { items: 14, bytes: 6.3e9 } : { items: 0, bytes: 0 })
 /** Call only after the person has confirmed. Returns the bytes freed and how many items stayed. */
 export const emptyTrash = async (): Promise<[number, number]> => (isTauri() ? invoke('empty_trash', { permanentConfirmed: true }) : [6.3e9, 0])
+export const healthCheck = async (): Promise<Health> => (isTauri() ? invoke<Health>('health_check') : (await made()).health())

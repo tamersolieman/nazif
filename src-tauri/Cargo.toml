@@ -1,6 +1,6 @@
 [package]
 name = "nazif"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 
 [lib]
@@ -22,7 +22,7 @@ tauri-plugin-dialog = "2"
 objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-image-io = "0.3"
-objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSError"] }
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSError", "NSArray", "NSDictionary", "NSValue"] }
 
 [profile.release]
 strip = true

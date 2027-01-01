@@ -260,6 +260,12 @@ pub fn pane(id: &str) -> Option<String> {
     if id == "wifi" {
         return Some("x-apple.systempreferences:com.apple.wifi-settings-extension".into());
     }
+    if id == "timemachine" {
+        return Some("x-apple.systempreferences:com.apple.Time-Machine-Settings.extension".into());
+    }
+    if id == "battery" {
+        return Some("x-apple.systempreferences:com.apple.Battery-Settings.extension".into());
+    }
     if id == "login" {
         return Some("x-apple.systempreferences:com.apple.LoginItems-Settings.extension".into());
     }

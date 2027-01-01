@@ -2,6 +2,11 @@
 
 What changed in each version of Nazif. The app shows the same notes under "What's new".
 
+## 0.4.0 (2027-01-01)
+
+- Home now shows your Mac's health: storage, backup, battery, memory, disk and time since restart, with one plain verdict and what to do next
+- It also shows what Nazif has cleared and how free space changes over 30 days
+
 ## 0.3.1 (2027-01-01)
 
 - Empty Trash now also removes empty files, empty folders and shortcuts

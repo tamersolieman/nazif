@@ -123,6 +123,7 @@
       </Hero>
     {:else if page === 'home'}
       <Home {access} onaccess={() => (step = 'permission')} oncleanup={() => { focus = 'junk'; page = 'cleanup' }}
+        onspace={() => (page = 'space')} onfiles={() => { filesTab = 'large'; page = 'files' }} onlog={showLog}
         onstartup={() => { perfTab = 'startup'; perfStarted = true; page = 'performance' }}
         onprivacy={() => { privacyTab = 'permissions'; privacyStarted = true; page = 'privacy' }} />
     {:else if page === 'performance'}

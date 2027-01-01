@@ -1,7 +1,7 @@
 <script lang="ts">
   import Card from './Card.svelte'
   import Confirm from './Confirm.svelte'
-  import Hero from './Hero.svelte'
+  import Health from './Health.svelte'
   import Orb from './Orb.svelte'
   import Scanner from './Scanner.svelte'
   import { looksIn } from './looks'
@@ -9,7 +9,7 @@
   import { t } from './prefs.svelte'
   import { smart } from './smart.svelte'
 
-  let { access, onaccess, oncleanup, onstartup, onprivacy }: { access: boolean; onaccess: () => void; oncleanup: () => void; onstartup: () => void; onprivacy: () => void } = $props()
+  let { access, onaccess, oncleanup, onstartup, onprivacy, onspace, onfiles, onlog }: { access: boolean; onaccess: () => void; oncleanup: () => void; onstartup: () => void; onprivacy: () => void; onspace: () => void; onfiles: () => void; onlog: () => void } = $props()
   let asking = $state(false)
   // Safe means ticked by a cleaning rule and going to the Trash. Emptying the Trash is never included.
   const safe = $derived(cleanup.items.filter((i) => i.selected && i.area !== 'trash' && i.area !== 'ai'))
@@ -34,18 +34,7 @@
   </div>
   <Orb label={t('smart.clear')} disabled={!safe.length} onclick={() => (asking = true)} />
 {:else}
-  <Hero kind="home" title={t('home.title')} lead={t('home.lead')}
-    features={[
-      { icon: 'cleanup', title: t('nav.cleanup'), text: t('cleanup.lead') },
-      { icon: 'privacy', title: t('nav.privacy'), text: t('privacy.lead') },
-      { icon: 'performance', title: t('nav.performance'), text: t('perf.lead') },
-    ]}
-    action={{ label: t('home.scan'), disabled: cleanup.stage === 'scanning' || cleanup.stage === 'working', onclick: () => smart.scan() }}>
-    {#snippet actions()}
-      <span class={['status', { ok: access }]} role="status"><i aria-hidden="true">{access ? '✓' : '!'}</i>{t(access ? 'home.access.on' : 'home.access.off')}</span>
-      {#if !access}<button class="pill" onclick={onaccess}>{t('home.access.fix')}</button>{/if}
-    {/snippet}
-  </Hero>
+  <Health {access} {onaccess} {onspace} {onfiles} {onlog} />
 {/if}
 {#if asking}
   <Confirm title={fill('confirm.title', { total: size(total(safe)) })} lines={[fill('confirm.items', { n: safe.length }), fill('confirm.trash', { size: size(total(safe)) })]}
@@ -55,8 +44,4 @@
 
 <style>
   .bento { bottom: 210px; }
-  /* A plain line of text, so it does not pass for a button. */
-  .status { display: inline-flex; align-items: center; gap: 10px; min-height: 38px; font-weight: 700; color: var(--tx2); }
-  .status i { flex: none; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: 900; background: #f0b45a; color: #142f3f; }
-  .status.ok i { background: var(--ok); color: var(--c0); }
 </style>

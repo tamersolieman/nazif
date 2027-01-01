@@ -28,6 +28,19 @@ export const lens = (action: string, index: number) => {
 }
 
 export const system = {
+  health: () => {
+    const state = localStorage.getItem('healthSample')
+    const day = Math.floor(Date.now() / 864e5)
+    return {
+      model: 'MacBook Pro', chip: 'Apple M1', macos: '27.4',
+      storage: { name: 'Macintosh HD', free: state === 'act' ? 31e9 : 193e9, total: 494e9, purgeable: true, trend: (state === 'first' ? [[day, 193e9]] : [14, 18, 16, 24, 27, 30, 36, 40].map((v, i) => [day - 28 + i * 4, 234e9 - v * 1e9])) as [number, number][] },
+      battery: state === 'desktop' ? null : { capacity: state === 'act' ? 78 : 91, cycles: 212 },
+      memory: { pressure: state === 'act' ? 'look' as const : 'good' as const, used: 8.1e9, total: 16e9, heaviest: [['Chrome', 2.1e9], ['Figma', 1.4e9]] as [string, number][] },
+      backup: state === 'first' ? { state: 'none' as const } : state === 'unread' ? { state: 'unknown' as const } : { state: 'done' as const, days: state === 'good' ? 1 : 23 },
+      disk: true, uptime_days: state === 'good' ? 3 : 19,
+      cleared: state === 'first' ? { since: null, cleanup: 0, apps: 0, files: 0, trash: 0 } : { since: new Date(2026, 11, 1).getTime(), cleanup: 31.2e9, apps: 11.3e9, files: 6.1e9, trash: 0 },
+    }
+  },
   organize: () => [
     entry(0, 'invoice-RTG-2041.pdf', 'doc', 0.3, 11), entry(1, 'invoice-March.pdf', 'doc', 0.2, 3), entry(2, 'فاتورة-الإنترنت.pdf', 'doc', 0.1, 12),
     entry(3, 'mrn-ep24-intro.wav', 'audio', 84, 10), entry(4, 'mrn-ep24-cover.png', 'image', 2.4, 10), entry(5, 'mrn-ep24-clip.mp4', 'video', 220, 10), entry(6, 'mrn-guest-notes.docx', 'doc', 0.1, 9),

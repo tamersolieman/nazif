@@ -5,6 +5,7 @@ pub mod privacy;
 pub mod tray;
 pub mod updates;
 pub mod lens;
+pub mod health;
 pub mod organize;
 pub mod safe_delete;
 pub mod scan;
@@ -656,6 +657,15 @@ struct Trash {
     bytes: u64,
 }
 
+/// Reads the Mac's condition for Home. Changes nothing but the day's free-space reading.
+#[tauri::command]
+async fn health_check(app: tauri::AppHandle) -> Result<health::Health, String> {
+    let home = home()?;
+    let log = log_path(&app)?;
+    let store = log.with_file_name("health-trend.json");
+    background(move || Ok(health::check(&home, &store, &log))).await
+}
+
 #[tauri::command]
 async fn trash_info() -> Result<Trash, String> {
     let home = home()?;
@@ -708,7 +718,7 @@ pub fn run() {
             startup_items, set_startup_item, app_permissions, open_privacy_pane, snapshots, delete_snapshots, run_maintenance,
             privacy_traces, clear_traces, thumbnail, check_updates, update_app, set_menu_bar, restore_item, export_log,
             app_update, open_app_update,
-            trash_info, empty_trash,
+            health_check, trash_info, empty_trash,
             organize_counts, organize_pick, organize_scan, organize_open, organize_clashes, organize_move, organize_undo, organize_history])
         .build(tauri::generate_context!())
         .expect("error while running Nazif")

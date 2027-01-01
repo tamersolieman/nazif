@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2027-01-01",
+    "en": [
+      "Home now shows your Mac's health: storage, backup, battery, memory, disk and time since restart, with one plain verdict and what to do next",
+      "It also shows what Nazif has cleared and how free space changes over 30 days"
+    ],
+    "ar": [
+      "تعرض الرئيسية الآن حالة جهازك: التخزين والنسخ الاحتياطي والبطارية والذاكرة والقرص ومدة التشغيل، مع حكم واضح وخطوتك التالية",
+      "وتعرض أيضاً ما أزاله نظيف وتغيّر المساحة خلال 30 يوماً"
+    ]
+  },
+  {
     "version": "0.3.1",
     "date": "2027-01-01",
     "en": [
