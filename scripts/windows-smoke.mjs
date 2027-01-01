@@ -12,9 +12,10 @@ const setup = readdirSync(built).find((f) => f.endsWith('-setup.exe'))
 assert.ok(setup, 'no installer was built')
 execFileSync(join(built, setup), ['/S'], { stdio: 'inherit' })
 
-// The registry setting WebView2 reads; the environment variable alone did not open the port.
+// The build machine runs the app as administrator, and WebView2 then takes this
+// flag only from the machine-wide registry. Test machines only.
 const port = '--remote-debugging-port=9222'
-execFileSync('reg', ['add', 'HKCU\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', 'nazif.exe', '/t', 'REG_SZ', '/d', port, '/f'], { stdio: 'inherit' })
+execFileSync('reg', ['add', 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', 'nazif.exe', '/t', 'REG_SZ', '/d', port, '/f'], { stdio: 'inherit' })
 const app = spawn(join(process.env.LOCALAPPDATA, 'Nazif', 'nazif.exe'), [], {
   env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: port },
 })
