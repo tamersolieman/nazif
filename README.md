@@ -4,10 +4,10 @@ A personal cleaner app built with Tauri 2, for Mac and Windows. The Windows one 
 
 ## Download
 
-[![Download for macOS](docs/download-mac.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif.dmg)
-[![Download for Windows](docs/download-windows.svg)](https://github.com/tamersolieman/nazif/releases/latest/download/Nazif-Windows-setup.exe)
+[![Download for macOS](docs/download-mac.svg)](https://github.com/tamersolieman/nazif/releases/download/v0.5.0/Nazif-0.5.0.dmg)
+[![Download for Windows](docs/download-windows.svg)](https://github.com/tamersolieman/nazif/releases/download/v0.5.0/Nazif-0.5.0-Windows-setup.exe)
 
-Both buttons give the latest release.
+Both buttons give the latest release, and the file name says which version it is.
 
 - **Mac** (Apple silicon): open the DMG and drag Nazif to Applications. It is not notarized, so if macOS
   blocks it, choose Open Anyway in System Settings, Privacy & Security.
@@ -58,6 +58,12 @@ so people only get notices if the version they installed was built with the addr
 
 ## Releasing
 
-Attach both installers to every release, with exactly these names, or the download buttons break:
-`Nazif.dmg` (`npx tauri build --bundles dmg`, signed as above) and `Nazif-Windows-setup.exe` (the
-setup file from the Windows build on GitHub).
+Always release with the script, from a committed tree:
+
+```sh
+scripts/release.sh notes.md <Mac .dmg> <Windows setup .exe> [Nazif-x.y.z.zip]
+```
+
+Build the DMG with `npx tauri build --bundles dmg` (signed as above) and take the setup file from the
+Windows build on GitHub. The script names them `Nazif-x.y.z.dmg` and `Nazif-x.y.z-Windows-setup.exe`,
+publishes the release, points the two download buttons at those files and pushes to `main`.
