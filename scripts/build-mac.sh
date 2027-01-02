@@ -8,3 +8,5 @@ npx tauri build --bundles app
 # Remove first: an open copy keeps running on its old files instead of being overwritten.
 rm -rf /Applications/Nazif.app
 ditto src-tauri/target/release/bundle/macos/Nazif.app /Applications/Nazif.app
+# Drop the build's own copy: Spotlight or the Dock can otherwise open it, and it goes stale.
+rm -rf src-tauri/target/release/bundle/macos/Nazif.app
